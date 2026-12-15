@@ -21,7 +21,7 @@ export const CONFIG = {
     name: "الفصل الدراسي الأول 2026/2027"
   },
   attendance: {
-    pinRefreshIntervalMs: 6000,
+    pinRefreshIntervalMs: 10000,
     pulseRefreshIntervalMs: 2500,
     lateThresholdMinutes: 15
   }

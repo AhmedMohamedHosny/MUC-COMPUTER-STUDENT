@@ -8,15 +8,15 @@ const PULSES = [
 ];
 
 function detectStudentId() {
-  const directKeys = ["muc_student_id", "studentId", "muc_sid", "savedStudentId", "muc_logged_sid", "muc_last_student_id"];
-  for (const k of directKeys) {
+  const keys = ["muc_csai_locked_sid", "muc_student_id", "studentId", "muc_sid", "savedStudentId", "muc_logged_sid", "muc_last_student_id"];
+  for (const k of keys) {
     const v = localStorage.getItem(k);
     if (v && /^\d{5,12}$/.test(v.trim())) return v.trim();
   }
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (!k) continue;
-    const raw = localStorage.getItem(k) || '';
+    const raw = localStorage.getItem(k) || "";
     if (raw.startsWith("{")) {
       try {
         const o = JSON.parse(raw);
@@ -25,15 +25,7 @@ function detectStudentId() {
       } catch {}
     }
   }
-  const inputs = document.querySelectorAll("input");
-  for (const inp of inputs) {
-    if (/id|sid|student/i.test((inp.id || "") + (inp.name || "")) && /^\d{5,12}$/.test((inp.value || "").trim())) {
-      return inp.value.trim();
-    }
-  }
-  const bodyText = document.body ? document.body.innerText : "";
-  const m = bodyText.match(/\b(2[0-9]{7})\b/);
-  return m ? m[1] : "";
+  return "";
 }
 
 function getDeviceFingerprint() {
@@ -45,11 +37,11 @@ function getDeviceFingerprint() {
   return d;
 }
 
-function requestGeoQuick() {
+function requestGeoStrict() {
   return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: "المتصفح لا يدعم GPS" });
+    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: "المتصفح لا يدعم تحديد الموقع الجغرافي" });
     let done = false;
-    const timer = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: "انتهى وقت استجابة GPS" }); } }, 6500);
+    const timer = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: "انتهت مهلة تحديد الموقع الجغرافي" }); } }, 7500);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (done) return; done = true; clearTimeout(timer);
@@ -57,9 +49,9 @@ function requestGeoQuick() {
       },
       (err) => {
         if (done) return; done = true; clearTimeout(timer);
-        resolve({ ok: false, reason: err.code === 1 ? "لم يتم السماح بالوصول للموقع" : "تعذر التقاط إشارة GPS" });
+        resolve({ ok: false, reason: err.code === 1 ? "يجب السماح بالوصول إلى موقعك الجغرافي لتسجيل الحضور" : "تعذر تحديد موقعك الجغرافي بدقة" });
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
     );
   });
 }
@@ -68,18 +60,19 @@ function openCheckInModal(prefill = {}) {
   let overlay = document.getElementById("csai-checkin-overlay");
   if (overlay) overlay.remove();
 
-  const sid = prefill.studentId || detectStudentId();
+  const lockedSid = localStorage.getItem("muc_csai_locked_sid") || "";
+  const sid = prefill.studentId || lockedSid || detectStudentId();
+  const isLocked = Boolean(lockedSid && /^\d{5,12}$/.test(lockedSid));
   let selectedPulse = prefill.pulse || "";
-  let geoState = { ok: false, lat: null, lng: null, accuracy: null, reason: '' };
 
   overlay = document.createElement("div");
   overlay.id = "csai-checkin-overlay";
-  overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:inherit;";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:inherit;";
 
-  const pulseButtonsHtml = PULSES.map((p) => (
+  const pulseButtonsHtml = PULSES.map((p) =>
     '<button type="button" class="csai-pulse-btn" data-pulse="' + p.id + '" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;border-radius:14px;border:2px solid #334155;background:#1e293b;color:#fff;cursor:pointer;font-weight:800;font-size:13px;transition:all .15s;">' +
     p.svg + '<span>' + p.labelAr + '</span></button>'
-  )).join("");
+  ).join("");
 
   overlay.innerHTML = [
     '<div style="width:100%;max-width:420px;background:#0f172a;color:#f8fafc;border-radius:20px;padding:20px;border:1px solid #334155;box-shadow:0 20px 50px rgba(0,0,0,0.5);">',
@@ -87,13 +80,16 @@ function openCheckInModal(prefill = {}) {
     '    <div style="font-size:17px;font-weight:900;color:#38bdf8;">⚡ تسجيل الحضور الذكي — CSAI</div>',
     '    <button type="button" id="csai-close-modal" style="background:#1e293b;color:#cbd5e1;border:none;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer;">✕</button>',
     '  </div>',
-    '  <div id="csai-geo-status" style="font-size:12px;padding:8px 12px;border-radius:10px;background:#1e293b;color:#fbbf24;margin-bottom:12px;font-weight:700;">📍 جاري التحقق من موقعك داخل حرم جامعة مايو...</div>',
+    '  <div id="csai-geo-status" style="font-size:12px;padding:8px 12px;border-radius:10px;background:#1e293b;color:#fbbf24;margin-bottom:12px;font-weight:700;">📍 جاري التحقق من موقعك داخل حرم جامعة مايو (450م)...</div>',
     '  <div style="margin-bottom:12px;">',
-    '    <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:700;">الرقم الجامعي (Student ID)</label>',
-    '    <input id="csai-sid-input" type="text" inputmode="numeric" value="' + sid + '" placeholder="مثال: 25120905" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:800;text-align:center;font-family:monospace;">',
+    '    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">',
+    '      <label style="font-size:12px;color:#94a3b8;font-weight:700;">الرقم الجامعي (Student ID)</label>',
+    '      <span id="csai-lock-badge" style="font-size:11px;color:#38bdf8;font-weight:700;">' + (isLocked ? "🔒 مقفول على حسابك" : "يُقفل تلقائياً بعد الحفظ") + '</span>',
+    '    </div>',
+    '    <input id="csai-sid-input" type="text" inputmode="numeric" value="' + sid + '" ' + (isLocked ? "readonly" : "") + ' placeholder="مثال: 25120905" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid ' + (isLocked ? "#0284c7" : "#475569") + ';background:' + (isLocked ? "#0b192c" : "#1e293b") + ';color:#fff;font-size:16px;font-weight:800;text-align:center;font-family:monospace;">',
     '  </div>',
     '  <div style="margin-bottom:14px;">',
-    '    <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:700;">كود المحاضرة المتغير (6 أرقام — كل 6 ثواني)</label>',
+    '    <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:700;">كود المحاضرة المتغير (6 أرقام — كل 10 ثواني)</label>',
     '    <input id="csai-pin-input" type="text" inputmode="numeric" maxlength="6" value="' + (prefill.pin || "") + '" placeholder="______" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:2px solid #f59e0b;background:#020617;color:#f59e0b;font-size:28px;font-weight:900;letter-spacing:10px;text-align:center;font-family:monospace;">',
     '  </div>',
     '  <div style="margin-bottom:14px;">',
@@ -126,17 +122,16 @@ function openCheckInModal(prefill = {}) {
       b.style.transform = active ? "scale(1.03)" : "scale(1)";
     });
   };
-  pulseBtns.forEach((b) => b.onclick = () => highlightPulse(b.getAttribute("data-pulse")));
+  pulseBtns.forEach((b) => (b.onclick = () => highlightPulse(b.getAttribute("data-pulse"))));
   if (selectedPulse) highlightPulse(selectedPulse);
 
-  const geoPromise = requestGeoQuick().then((g) => {
-    geoState = g;
+  const geoPromise = requestGeoStrict().then((g) => {
     if (g.ok) {
       geoBox.style.color = "#4ade80";
-      geoBox.textContent = "📍 تم التقاط إشارة الموقع بنجاح (الدقة: " + g.accuracy + " متر)";
+      geoBox.textContent = "📍 تم التقاط موقعك (الدقة: " + g.accuracy + "م) — جاري التحقق من نطاق الجامعة...";
     } else {
-      geoBox.style.color = "#fbbf24";
-      geoBox.textContent = "⚠️ " + g.reason + " (سيتم التحقق عبر السيرفر)";
+      geoBox.style.color = "#f87171";
+      geoBox.textContent = "⚠️ " + g.reason;
     }
     return g;
   });
@@ -169,8 +164,9 @@ function openCheckInModal(prefill = {}) {
         lat: g.ok ? g.lat : undefined,
         lng: g.ok ? g.lng : undefined,
         accuracy: g.ok ? g.accuracy : undefined,
+        geoError: g.ok ? undefined : g.reason,
         deviceId: getDeviceFingerprint(),
-        deviceName: (navigator.userAgent || '').slice(0, 80),
+        deviceName: (navigator.userAgent || "").slice(0, 80),
         method: prefill.sessionId ? "QR_PULSE" : "PIN_PULSE"
       };
       const res = await fetch(API + "/api/attendance/checkin", {
@@ -185,7 +181,11 @@ function openCheckInModal(prefill = {}) {
         submitBtn.textContent = "✅ تأكيد تسجيل الحضور الآن";
         return;
       }
+      localStorage.setItem("muc_csai_locked_sid", sVal);
       localStorage.setItem("muc_student_id", sVal);
+      sidInp.readOnly = true;
+      const badge = document.getElementById("csai-lock-badge");
+      if (badge) badge.textContent = "🔒 مقفول على حسابك";
       const extra = data.alreadyRecorded ? " (تم تسجيلك مسبقاً)" : "";
       showMsg("🎉 تم تسجيل حضورك بنجاح يا " + (data.studentName || sVal) + extra + "!", true);
       submitBtn.textContent = "✔ تم التسجيل بنجاح";
@@ -211,13 +211,12 @@ function attachAntiCheatHooks() {
     }, true);
   }
 
-  // دعم فتح رابط الـ QR مباشرةً (?session=...&pin=...&pulse=...)
   const params = new URLSearchParams(window.location.search);
   const qSession = params.get("session");
   const qPin = params.get("pin");
   const qPulse = params.get("pulse");
   if (qSession && qPin && navigator.onLine) {
-    setTimeout(() => openCheckInModal({ sessionId: qSession, pin: qPin, pulse: qPulse || '' }), 400);
+    setTimeout(() => openCheckInModal({ sessionId: qSession, pin: qPin, pulse: qPulse || "" }), 400);
   }
 }
 
