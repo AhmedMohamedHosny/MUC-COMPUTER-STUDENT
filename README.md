@@ -1,1 +1,1 @@
-# MUC-COMPUTER-STUDENT
+# muc-student

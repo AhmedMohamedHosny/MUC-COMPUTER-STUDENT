@@ -1,0 +1,2631 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MUC - Attendance</title>
+        <!-- 📱 أوسمة ملء الشاشة وإخفاء شريط المتصفح نهائياً -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#4A040A">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MUC Attendance">
+<!-- أيقونة وهوية الجامعة الرسمية لجميع كاميرات الموبايل والمتصفحات -->
+    <link rel="icon" type="image/jpeg" href="https://attendance-muc-student.vercel.app/logo.png">
+    <link rel="shortcut icon" type="image/jpeg" href="https://attendance-muc-student.vercel.app/logo.png">
+    <link rel="apple-touch-icon" href="https://attendance-muc-student.vercel.app/logo.png">
+    <link rel="apple-touch-icon-precomposed" href="https://attendance-muc-student.vercel.app/logo.png">
+    
+    <!-- كروت المشاركة والكاميرات الذكية (Open Graph) برابط مباشر كامل -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="جامعة مايو بالقاهرة - تسجيل الحضور">
+    <meta property="og:description" content="منظومة تسجيل الحضور الذكي المباشر - جامعة مايو">
+    <meta property="og:image" content="https://attendance-muc-student.vercel.app/logo.png">
+    <meta property="og:image:secure_url" content="https://attendance-muc-student.vercel.app/logo.png">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="512">
+    <meta property="og:image:height" content="512">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<!-- مكتبة قارئ الـ QR السريعة المعتمدة في مصر -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        :root {
+            --primary: #7A0C16;
+            --secondary: #93131E;
+            --accent: #C59B27;
+            --success: #10B981;
+            --danger: #EF4444;
+            --bg: #4A040A;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+body {
+            background: linear-gradient(135deg, rgba(11, 17, 32, 0.72), rgba(45, 5, 10, 0.80)), url('may.jpg') no-repeat center center fixed;
+            background-size: cover;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+.logo { height: 75px; object-fit: contain; display: block; margin: 0 auto 0.5rem; }
+        .session-badge {
+background: #FDF2F3;
+            color: var(--secondary);
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 0.35rem 0.85rem;
+            border-radius: 50px;
+            margin: 0.5rem auto 1.5rem;
+            display: inline-block;
+        }
+        .form-group { text-align: right; margin-bottom: 1.25rem; }
+        .form-group label { display: block; font-size: 0.9rem; font-weight: 700; margin-bottom: 0.4rem; }
+        .form-group input {
+            width: 100%;
+            padding: 0.85rem 1rem;
+            border: 2px solid #E2E8F0;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            text-align: center;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        .form-group input:focus { outline: none; border-color: var(--secondary); }
+        .btn {
+            width: 100%;
+            padding: 0.9rem;
+            font-size: 1.05rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 10px;
+            background: var(--primary);
+            color: #fff;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+        .btn:disabled { opacity: 0.7; cursor: not-allowed; }
+                .btn:hover:not(:disabled) { background: #5C080F; }
+        .receipt {
+            background: #F8FAFC;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-top: 1.25rem;
+            text-align: right;
+            border: 1px solid #E2E8F0;
+        }
+        .receipt-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.45rem 0;
+            border-bottom: 1px dashed #CBD5E1;
+            font-size: 0.9rem;
+        }
+        .receipt-row:last-child { border-bottom: none; }
+/* أنيميشن SVG الاحترافي للنجاح والفشل مع موجات التوهج */
+.icon-circle {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.25rem;
+    position: relative;
+}
+
+.icon-circle svg {
+    width: 88px;
+    height: 88px;
+    display: block;
+    overflow: visible;
+}
+
+@keyframes mucCardEntrance {
+    0% { opacity: 0; transform: translateY(18px) scale(0.94); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes mucCircleScale {
+    0% { transform: scale(0.2); opacity: 0; }
+    65% { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes mucStrokeDraw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes mucRippleRing {
+    0% { transform: scale(0.85); opacity: 0.75; }
+    100% { transform: scale(1.55); opacity: 0; }
+}
+
+@keyframes mucErrorShake {
+    0%, 100% { transform: translateX(0); }
+    15%, 45%, 75% { transform: translateX(-9px) rotate(-2deg); }
+    30%, 60%, 90% { transform: translateX(9px) rotate(2deg); }
+}
+
+.icon-success {
+    background: radial-gradient(circle, #ECFDF5 0%, #D1FAE5 100%);
+    box-shadow: 0 10px 25px rgba(16, 185, 129, 0.28);
+    animation: mucCircleScale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.icon-success::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 3px solid #10B981;
+    animation: mucRippleRing 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+    pointer-events: none;
+}
+
+.icon-danger {
+    background: radial-gradient(circle, #FEF2F2 0%, #FEE2E2 100%);
+    box-shadow: 0 10px 25px rgba(239, 68, 68, 0.28);
+    animation: mucCircleScale 0.35s ease-out forwards, mucErrorShake 0.5s ease-in-out 0.12s;
+}
+
+.icon-danger::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 3px solid #EF4444;
+    animation: mucRippleRing 1s ease-out 0.1s forwards;
+    pointer-events: none;
+}
+
+.muc-svg-ring {
+    stroke-dasharray: 260;
+    stroke-dashoffset: 260;
+    animation: mucStrokeDraw 0.55s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.muc-svg-check {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    animation: mucStrokeDraw 0.42s cubic-bezier(0.65, 0, 0.45, 1) 0.28s forwards;
+}
+
+.muc-svg-cross-1 {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 80;
+    animation: mucStrokeDraw 0.28s ease-out 0.22s forwards;
+}
+
+.muc-svg-cross-2 {
+    stroke-dasharray: 80;
+    stroke-dashoffset: 80;
+    animation: mucStrokeDraw 0.28s ease-out 0.4s forwards;
+}
+
+#result-step {
+    animation: mucCardEntrance 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+        .d-none { display: none !important; }
+.btn-scan { 
+    background: #1E293B !important; 
+    padding: 1rem !important; 
+    font-size: 1.05rem !important; 
+    border-radius: 10px !important;
+    margin-bottom: 0.75rem;
+}
+.card {
+    background: #ffffff;
+    color: #0F172A;
+    width: 100%;
+    max-width: 460px; /* تكبير عرض الكارت ليلائم الشاشات */
+    border-top: 5px solid var(--accent);
+    padding: 1.25rem 1rem; /* تقليل الهوامش الداخلية لاستغلال المساحة */
+    text-align: center;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    border-radius: 16px;
+}
+
+#qr-reader { 
+    width: 100% !important; 
+    min-height: 380px !important; /* زيادة ارتفاع الكاميرا لملء شاشة الموبايل */
+    border-radius: 16px; 
+    overflow: hidden; 
+    border: 3px solid var(--accent); 
+    background: #000;
+    position: relative;
+}
+
+#qr-reader video { 
+    width: 100% !important; 
+    height: 100% !important; 
+    object-fit: cover !important; 
+    transition: transform 0.1s ease-out; /* تجعل تحريك الزوم سلس جداً */
+}
+
+/* أدوات التحكم بالكاميرا (الزوم والكشاف) */
+.camera-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #1E293B;
+    padding: 8px 12px;
+    border-radius: 10px;
+    margin-top: 10px;
+}
+.zoom-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: bold;
+}
+.zoom-box input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+.btn-torch {
+    background: #334155;
+    color: #F59E0B;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+    </style>
+</head>
+
+<body style="padding-bottom: 50px;">
+<!-- شريط الترحيب بنظام السطرين: الاسم كامل بالعرض والزراير بالأسفل -->
+<div id="student-welcome-bar" class="d-none" style="position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: calc(100% - 1.5rem); max-width: 460px; z-index: 9999; background: rgba(22, 2, 5, 0.90); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1.5px solid rgba(197, 155, 39, 0.7); border-radius: 14px; padding: 8px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" dir="rtl">
+    <!-- السطر الأول: الاسم واخد العرض الكامل وخط مرن يصغر تلقائياً بدون تقطيع -->
+    <div style="width: 100%; text-align: right; margin-bottom: 5px; white-space: nowrap; overflow: hidden; display: flex; align-items: center;">
+        <span style="font-size: clamp(0.72rem, 3.2vw, 0.88rem); font-weight: 800; color: #ffffff; flex-shrink: 0;">👋 مرحباً،&nbsp;</span>
+        <span id="welcome-student-name" dir="auto" style="font-size: clamp(0.72rem, 3.2vw, 0.88rem); color: #FDE68A; font-weight: 900; letter-spacing: 0.2px; text-overflow: ellipsis; overflow: hidden;">طالب الجامعة</span>
+    </div>
+
+    <!-- السطر الثاني: الرقم الجامعي يمين وزراير التحديث والتوثيق يسار -->
+    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 5px;">
+        <div style="font-size: 0.76rem; color: #E2E8F0; font-weight: 700;">
+            الرقم الجامعي: <span id="welcome-student-id" style="color: #C59B27; font-family: monospace; font-weight: 900; font-size: 0.84rem; letter-spacing: 0.5px;">--</span>
+        </div>
+        
+<div style="display: flex; align-items: center; gap: 6px;">
+    <!--
+            <button type="button" id="btn-open-student-history" style="background: rgba(56, 189, 248, 0.22); border: 1px solid #38BDF8; color: #BAE6FD; padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="View My Attendance Log">
+                <i class="fa-solid fa-clock-rotate-left"></i> <span>History</span>
+            </button>
+            -->
+    <button type="button" id="btn-errors-guide-after" style="background: rgba(239, 68, 68, 0.26); border: 1px solid #EF4444; color: #FCA5A5; padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="دليل الأخطاء والحلول">
+                <i class="fa-solid fa-circle-exclamation" style="color:#F87171;"></i> <span>Errors</span>
+            </button>
+            <button type="button" id="btn-force-update-app" style="background: rgba(197, 155, 39, 0.22); border: 1px solid #C59B27; color: #FDE68A; padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Update App Cache">
+                <i class="fa-solid fa-arrows-rotate"></i> <span>Update</span>
+            </button>
+            <span style="background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.45); color: #6EE7B7; padding: 3px 7px; border-radius: 6px; font-size: 0.66rem; font-weight: 800; display: inline-flex; align-items: center; gap: 3px;">
+                <i class="fa-solid fa-shield-halved"></i> Verified
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- شاشة الأنيميشن الفخمة لتأكيد ربط الـ ID بالهاتف نهائياً (Yes / No) -->
+<style>
+@keyframes idModalPop {
+    0% { opacity: 0; transform: scale(0.75) translateY(25px); }
+    70% { transform: scale(1.03) translateY(-3px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes shieldPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(197, 155, 39, 0.45); }
+    50% { transform: scale(1.08); box-shadow: 0 0 0 14px rgba(197, 155, 39, 0); }
+}
+.id-confirm-card {
+    animation: idModalPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+.id-pulse-icon {
+    animation: shieldPulse 1.8s infinite ease-in-out;
+}
+</style>
+
+<div id="id-lock-confirm-modal" class="d-none" style="position:fixed; inset:0; background:rgba(15, 2, 4, 0.82); z-index:100000; display:flex; align-items:center; justify-content:center; padding:1.2rem; backdrop-filter:blur(6px);" dir="rtl">
+    <div class="id-confirm-card" style="background:#ffffff; color:#0F172A; border-radius:20px; width:100%; max-width:390px; padding:1.5rem 1.25rem; text-align:center; box-shadow:0 25px 50px rgba(0,0,0,0.55); border-top:6px solid #C59B27;">
+        <div class="id-pulse-icon" style="width:68px; height:68px; border-radius:50%; background:linear-gradient(135deg, #FEF3C7, #FDE68A); color:#92400E; display:flex; align-items:center; justify-content:center; margin:0 auto 12px; font-size:1.9rem; border:2px solid #F59E0B;">
+            <i class="fa-solid fa-user-lock"></i>
+        </div>
+        <h3 style="font-size:1.12rem; font-weight:800; color:#7A0C16; margin-bottom:6px;">
+            تأكيد ربط الرقم الجامعي النهائي
+        </h3>
+        <p style="font-size:0.86rem; color:#334155; font-weight:700; line-height:1.55; margin-bottom:12px;">
+            أنت متأكد يا بشمهندس/ة إن ده الـ ID بتاعك؟
+        </p>
+        <div style="background:#F8FAFC; border:2px dashed #CBD5E1; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+            <div id="confirm-std-name" style="font-size:0.95rem; font-weight:800; color:#0F172A; margin-bottom:4px;">--</div>
+            <div id="confirm-std-id" style="font-size:1.15rem; font-weight:900; color:#7A0C16; font-family:monospace; letter-spacing:2px;">--</div>
+        </div>
+        <div style="background:#FEF2F2; border:1px solid #FECACA; color:#991B1B; border-radius:10px; padding:8px 10px; font-size:0.76rem; font-weight:700; line-height:1.5; margin-bottom:16px;">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            تنبيه هام: سيتم حفظ هذا الرقم وربطه بهاتفك نهائياً طوال الفصل الدراسي <strong>ولن يتغير مرة أخرى!</strong>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button type="button" id="btn-id-confirm-yes" class="btn" style="background:#10B981; color:#fff; font-weight:800; flex:1; padding:0.75rem; border-radius:12px;">
+                <i class="fa-solid fa-circle-check"></i> Yes (نعم، متأكد)
+            </button>
+            <button type="button" id="btn-id-confirm-no" class="btn" style="background:#E2E8F0; color:#334155; font-weight:800; flex:1; padding:0.75rem; border-radius:12px;">
+                <i class="fa-solid fa-xmark"></i> No (تعديل)
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 55px;">
+
+<img src="logo.png" onerror="this.onerror=null;this.src='logo.jpg';" alt="MUC Logo" class="logo">
+        <div id="course-badge" class="session-badge">Smart Live Attendance</div>
+
+        <div id="pending-banner" class="d-none" style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; border-radius:10px; padding:10px 12px; margin-bottom:12px; text-align:left;">
+            <div style="font-weight:700; font-size:0.88rem; margin-bottom:8px;">
+                <i class="fa-solid fa-clock"></i>
+                You have <span id="pending-count">0</span> offline attendance record(s) pending sync
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" id="btn-sync-now" class="btn" style="background:#C59B27; color:#000; padding:0.7rem; font-size:0.95rem; flex:1;">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span id="btn-sync-text">Sync Attendance Now</span>
+                </button>
+<!--
+<button type="button" id="btn-clear-pending" class="btn" style="background:#FEE2E2; color:#DC2626; border:1px solid #FECACA; padding:0.7rem 0.9rem; font-size:0.9rem; width:auto; border-radius:10px;" title="مسح السجل المعلق">
+    <i class="fa-solid fa-trash-can"></i>
+</button>
+-->
+            </div>
+            <p id="sync-feedback" style="font-size:0.78rem; margin-top:6px; font-weight:700;"></p>
+        </div>
+
+<!-- 2. شاشة البداية: إدخال الرقم الجامعي أولاً قبل أي شيء -->
+        <div id="input-step" class="d-none">
+            <div class=" d-none" id="scanned-lecture-box" style="background: #ECFDF5; border: 1px solid #A7F3D0; padding: 8px 12px; border-radius: 8px; margin-bottom: 1rem;">
+                <span style="font-size: 0.82rem; color: #065F46; font-weight: 700;">
+                    <i class="fa-solid fa-circle-check"></i> Scanned Lecture: <strong id="detected-course-name">--</strong>
+                </span>
+            </div>
+            <form id="attendance-form">
+                <div class="form-group" style="text-align: center;">
+                    <label style="margin-bottom: 0.6rem; font-size: 0.95rem; color: #1E293B;">
+                        <i class="fa-solid fa-id-card" style="color: #7A0C16;"></i> أدخل رقمك الجامعي أولاً للمتابعة (Student ID)
+                    </label>
+                    <input type="text" id="student-id" placeholder="اكتب رقمك الجامعي هنا..." inputmode="numeric" autocomplete="off" required>
+                </div>
+<button type="submit" id="btn-submit" class="btn">
+                    <span>تسجيل الدخول ومتابعة (Continue)</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </form>
+            <button type="button" id="btn-errors-guide-before" style="width:100%; margin-top:12px; padding:0.65rem 0.9rem; border-radius:10px; background:#FEF2F2; border:1.5px solid #FECACA; color:#DC2626; font-size:0.84rem; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
+                <i class="fa-solid fa-circle-exclamation" style="font-size:1.05rem;"></i>
+                <span>واجهتك رسالة خطأ؟ اضغط هنا لمعرفة السبب والحل</span>
+            </button>
+        </div>
+
+        <!-- 3. شاشة أزرار مسح الـ QR وإدخال الـ PIN (تظهر فوراً بعد معرفة الطالب) -->
+        <div id="scanner-step" class="d-none">
+            <button type="button" id="btn-trigger-cam" class="btn btn-scan">
+                <i class="fa-solid fa-camera" style="font-size: 1.3rem;"></i> 
+                <span>Scan Projector QR Code</span>
+            </button>
+            <button type="button" id="btn-enter-pin" class="btn" style="background:#C59B27; color:#000; font-weight:800; margin-top:8px;">
+                <i class="fa-solid fa-keyboard"></i> <span>Enter 6-Digit PIN</span>
+            </button>
+            <div id="qr-reader" class="d-none"></div>
+            
+            <div id="camera-tools" class="camera-tools d-none">
+                <div class="zoom-box">
+                    <i class="fa-solid fa-magnifying-glass-minus"></i>
+                    <input type="range" id="zoom-range" min="1" max="10" step="0.1" value="1">
+                    <i class="fa-solid fa-magnifying-glass-plus"></i>
+                    <span id="zoom-val" style="min-width: 32px; text-align: left;">1x</span>
+                </div>
+                <button type="button" id="btn-torch" class="btn-torch d-none">
+                    <i class="fa-solid fa-bolt"></i> <span>Torch</span>
+                </button>
+            </div>
+            <p style="font-size: 0.78rem; color: #94A3B8; margin-top: 0.5rem;">
+                <i class="fa-solid fa-wifi-slash"></i> Instant scan - 100% Offline compatible
+            </p>
+        </div>
+
+        <!-- 2. بطاقة النتيجة (نجاح أو رفض الجهاز) -->
+        <div id="result-step" class="d-none">
+            <div id="status-icon" class="icon-circle"></div>
+            <h3 id="status-title" style="font-size: 1.2rem; margin-bottom: 0.5rem;"></h3>
+            <p id="status-msg" style="color: #64748B; font-size: 0.9rem;"></p>
+<button type="button" id="btn-retry" class="btn d-none" style="margin-top:1rem;">
+                <i class="fa-solid fa-rotate-right"></i><span>Try Again</span>
+            </button>
+<button type="button" id="btn-done-result" class="btn" style="margin-top:0.85rem; background:#10B981; color:#fff; font-weight:800; border-radius:10px;">
+    <i class="fa-solid fa-check"></i> <span>Done</span>
+</button>
+<button type="button" id="btn-errors-guide-result" style="width:100%; margin-top:0.65rem; padding:0.6rem 0.85rem; border-radius:10px; background:#FEF2F2; border:1.5px solid #FECACA; color:#DC2626; font-size:0.82rem; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px;">
+    <i class="fa-solid fa-circle-exclamation"></i>
+    <span>معرفة سبب هذا الخطأ وكيفية حله</span>
+</button>
+<div id="receipt-box" class="receipt d-none" style="text-align: left;">
+                <div class="receipt-row"><span>Student Name:</span><strong id="rcpt-name">--</strong></div>
+                <div class="receipt-row"><span>Student ID:</span><strong id="rcpt-id">--</strong></div>
+                <div class="receipt-row"><span>Course:</span><strong id="rcpt-course">--</strong></div>
+                <div class="receipt-row"><span>Lecture:</span><strong id="rcpt-lecture">--</strong></div>
+                <div class="receipt-row"><span>Date:</span><strong id="rcpt-date">--</strong></div>
+                <div class="receipt-row"><span>Time:</span><strong id="rcpt-time">--</strong></div>
+                <div class="receipt-row"><span>Status:</span><strong id="rcpt-status" style="color: var(--success);">Present</strong></div>
+            </div>
+        </div>
+    </div>
+<!-- ======================================================== -->
+    <!-- 📚 نافذة سجل محاضراتي وحضور المقررات (My Attendance History) -->
+    <!-- ======================================================== -->
+    <div id="modal-student-history" class="d-none" style="position:fixed; inset:0; background:rgba(15,23,42,0.85); z-index:99998; display:flex; align-items:center; justify-content:center; padding:1rem; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);">
+        <div style="background:#ffffff; color:#0F172A; border-radius:20px; width:100%; max-width:440px; max-height:88vh; display:flex; flex-direction:column; box-shadow:0 25px 50px rgba(0,0,0,0.5); border-top:5px solid var(--accent); overflow:hidden;">
+            
+            <!-- Modal Header -->
+            <div style="padding:1rem 1.25rem; border-bottom:1px solid #E2E8F0; display:flex; justify-content:space-between; align-items:center; background:#F8FAFC;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="width:36px; height:36px; border-radius:50%; background:#FEF3C7; color:#B45309; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                    </div>
+                    <div>
+                        <h4 style="margin:0; font-size:1.05rem; font-weight:800; color:#0F172A;">Attendance Log</h4>
+                        <span id="history-student-brief" style="font-size:0.75rem; color:#64748B; font-weight:700;">Loading courses...</span>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-history-modal" style="background:none; border:none; font-size:1.3rem; color:#64748B; cursor:pointer; padding:4px 8px;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Course Selector -->
+            <div style="padding:0.85rem 1.25rem; background:#FFFFFF; border-bottom:1px solid #F1F5F9;">
+                <label style="font-size:0.78rem; font-weight:800; color:#475569; display:block; margin-bottom:5px; text-transform:uppercase; letter-spacing:0.5px;">
+                    <i class="fa-solid fa-book-bookmark" style="color:var(--accent);"></i> Enrolled Course:
+                </label>
+                <select id="history-course-select" style="width:100%; padding:0.6rem 0.8rem; border-radius:10px; border:2px solid #CBD5E1; font-weight:700; font-size:0.88rem; color:#0F172A; background:#FFFFFF; outline:none; cursor:pointer;">
+                    <option value="">Select a course...</option>
+                </select>
+            </div>
+
+            <!-- Course Attendance Summary Card -->
+            <div id="history-summary-box" class="d-none" style="padding:0.85rem 1.25rem 0.5rem; background:#F8FAFC;">
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px;">
+                    <div style="background:#ECFDF5; border:1px solid #A7F3D0; border-radius:10px; padding:6px 8px; text-align:center;">
+                        <span style="font-size:0.68rem; font-weight:800; color:#065F46; display:block;">Attended</span>
+                        <strong id="history-stat-attended" style="font-size:1.15rem; color:#059669; font-weight:900;">0</strong>
+                    </div>
+                    <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:6px 8px; text-align:center;">
+                        <span style="font-size:0.68rem; font-weight:800; color:#991B1B; display:block;">Missed</span>
+                        <strong id="history-stat-missed" style="font-size:1.15rem; color:#DC2626; font-weight:900;">0</strong>
+                    </div>
+                    <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px; padding:6px 8px; text-align:center;">
+                        <span style="font-size:0.68rem; font-weight:800; color:#1E40AF; display:block;">Rate</span>
+                        <strong id="history-stat-rate" style="font-size:1.15rem; color:#2563EB; font-weight:900;">0%</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scrollable Sessions List -->
+            <div id="history-sessions-container" style="flex:1; overflow-y:auto; padding:0.75rem 1.25rem 1.25rem; background:#FFFFFF;">
+                <div id="history-loading-spinner" style="text-align:center; padding:2rem 1rem; color:#64748B;">
+                    <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem; color:var(--accent);"></i>
+                    <p style="margin-top:8px; font-size:0.85rem; font-weight:700;">Loading sessions log...</p>
+                </div>
+                <div id="history-sessions-list" class="d-none" style="display:flex; flex-direction:column; gap:8px;">
+                    <!-- Rendered dynamic cards -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+<!-- Custom In-App Modal Dialog (Prevents browser popup with URL) -->
+    <div id="custom-app-modal" class="d-none" style="position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:99999; display:flex; align-items:center; justify-content:center; padding:1.25rem; backdrop-filter:blur(4px);">
+        <div style="background:#fff; color:#0F172A; border-radius:14px; width:100%; max-width:360px; padding:1.4rem; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,0.4); border-top:4px solid var(--accent);">
+            <div id="modal-app-icon" style="width:50px; height:50px; border-radius:50%; background:#FEF3C7; color:#B45309; display:flex; align-items:center; justify-content:center; margin:0 auto 10px; font-size:1.4rem;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h4 id="modal-app-title" style="margin:0 0 6px; font-size:1.1rem; font-weight:800;">Notice</h4>
+            <p id="modal-app-message" style="margin:0 0 14px; font-size:0.88rem; color:#64748B; line-height:1.5;"></p>
+            <div id="modal-app-input-container" class="d-none" style="margin-bottom:14px;">
+<input type="text" id="modal-app-input" inputmode="numeric" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:100%; padding:0.7rem; border:2px solid #CBD5E1; border-radius:8px; font-weight:700; text-align:center; font-size:1rem;">
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" id="btn-modal-app-cancel" class="btn d-none" style="background:#E2E8F0; color:#334155; padding:0.6rem; font-size:0.9rem;">Cancel</button>
+                <button type="button" id="btn-modal-app-ok" class="btn" style="padding:0.6rem; font-size:0.95rem;">OK</button>
+            </div>
+        </div>
+    </div>
+    <!-- فحص بصمة الجهاز والاتصال المباشر بقاعدة البيانات -->
+    <script type="module">
+import { recordStudentAttendance, queueOfflineAttendance, syncPendingAttendance, getPendingCount, checkPinLectureMatch, isValidPinChecksum, decodePinMetadata, verifyPinOnServerFast, getCoursePinIndex, ensureStudentAuth, verifyStudentSectionAndTA, doSectionGroupsMatch } from "./firebase.js";
+async function safeOpenErrorsGuide() {
+    try {
+        const mod = await import("./errors-guide.js");
+        mod.openErrorsGuideModal("auto");
+    } catch (_) {
+        await showCustomAlert("دليل الأخطاء", "افتح الإنترنت مرة واحدة لتحميل دليل الأخطاء والحلول.", false);
+    }
+}
+document.getElementById("btn-errors-guide-before")?.addEventListener("click", safeOpenErrorsGuide);
+document.getElementById("btn-errors-guide-after")?.addEventListener("click", safeOpenErrorsGuide);
+document.getElementById("btn-errors-guide-result")?.addEventListener("click", safeOpenErrorsGuide);
+        // 🌐 Language Switcher Logic
+        let currentLang = "en";
+        document.getElementById("btn-lang-toggle")?.addEventListener("click", () => {
+            currentLang = currentLang === "en" ? "ar" : "en";
+            const isAr = currentLang === "ar";
+            
+            document.documentElement.dir = isAr ? "rtl" : "ltr";
+            document.documentElement.lang = currentLang;
+            
+            document.querySelectorAll(".form-group, .receipt, #pending-banner").forEach(el => {
+                el.style.textAlign = isAr ? "right" : "left";
+            });
+        });
+// 🚀 فحص التحديثات تلقائياً كل دقيقة إجبارياً في الخلفية
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+                // فحص فوري عند فتح الصفحة
+                reg.update();
+
+                // فحص دوري كل دقيقة في الخلفية حتى لو الطالب مبيلمسش الموبايل
+                setInterval(() => {
+                    if (navigator.onLine) reg.update();
+                }, 60000);
+
+                // فحص أول ما الطالب يرجع للتبويب أو يعود النت
+                document.addEventListener("visibilitychange", () => {
+                    if (document.visibilityState === "visible" && navigator.onLine) reg.update();
+                });
+                window.addEventListener("online", () => reg.update());
+            });
+
+            // أول ما السيرفيس ووركر الجديد ينزل ويمسح الكاش، المتصفح يرستر فوراً لوحده
+let refreshing = false;
+            navigator.serviceWorker.addEventListener("controllerchange", () => {
+                const camOpen = !document.getElementById("qr-reader")?.classList.contains("d-none");
+                const modalOpen = !document.getElementById("custom-app-modal")?.classList.contains("d-none");
+                if (!refreshing && !camOpen && !modalOpen) {
+                    refreshing = true;
+                    window.location.reload();
+                }
+            });
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let activeSessionId = urlParams.get("session");
+        let activeToken = urlParams.get("token");
+        let offlinePayload = null;
+let isExpiredQrError = false; // متغير لتحديد ما إذا كان الخطأ انتهاء صلاحية الرمز
+        // توليد أو جلب بصمة الهاتف
+        let deviceId = localStorage.getItem("muc_device_fingerprint");
+        if (!deviceId) {
+            deviceId = "dev_" + Math.random().toString(36).substring(2) + "_" + Date.now();
+            localStorage.setItem("muc_device_fingerprint", deviceId);
+        }
+
+        const scannerStep = document.getElementById("scanner-step");
+        const inputStep = document.getElementById("input-step");
+        const resultStep = document.getElementById("result-step");
+        const inputId = document.getElementById("student-id");
+        const courseBadge = document.getElementById("course-badge");
+        const detectedCourse = document.getElementById("detected-course-name");
+        const btnTriggerCam = document.getElementById("btn-trigger-cam");
+        const qrBox = document.getElementById("qr-reader");
+
+// دالة ضبط اتجاه النصوص العربية والإنجليزية والأقواس تلقائياً لكل سطر
+        function setSmartBiDiText(el, text) {
+            if (!el) return;
+            const raw = String(text || "");
+            el.innerHTML = "";
+            raw.split("\n").forEach((line) => {
+                if (!line.trim()) {
+                    const sp = document.createElement("div");
+                    sp.style.height = "6px";
+                    el.appendChild(sp);
+                    return;
+                }
+                const div = document.createElement("div");
+                const isAr = /[\u0600-\u06FF]/.test(line);
+                div.dir = isAr ? "rtl" : "ltr";
+                div.style.textAlign = "center";
+                div.textContent = line;
+                el.appendChild(div);
+            });
+        }
+
+        // دالة عرض التنبيهات الأنيقة بدون اسم الموقع
+        function showCustomAlert(title, message, isDanger = true) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById("custom-app-modal");
+                const titleEl = document.getElementById("modal-app-title");
+                titleEl.dir = /[\u0600-\u06FF]/.test(String(title)) ? "rtl" : "ltr";
+                titleEl.innerText = title;
+                setSmartBiDiText(document.getElementById("modal-app-message"), message);
+                document.getElementById("modal-app-input-container").classList.add("d-none");
+                document.getElementById("btn-modal-app-cancel").classList.add("d-none");
+
+                const icon = document.getElementById("modal-app-icon");
+                icon.className = "";
+                icon.style.background = isDanger ? "#FEE2E2" : "#FEF3C7";
+                icon.style.color = isDanger ? "#DC2626" : "#B45309";
+                icon.innerHTML = `<i class="fa-solid ${isDanger ? 'fa-circle-xmark' : 'fa-triangle-exclamation'}"></i>`;
+
+                modal.classList.remove("d-none");
+                document.getElementById("btn-modal-app-ok").onclick = () => {
+                    modal.classList.add("d-none");
+                    resolve();
+                };
+            });
+        }
+// 🔮 نافذة العداد الدائري فائقة النعومة مع أنيميشن التوهج
+        function createUpdateProgressModal() {
+            let modal = document.getElementById("muc-update-modal");
+            if (modal) modal.remove();
+
+            modal = document.createElement("div");
+            modal.id = "muc-update-modal";
+            modal.style.cssText = "position:fixed; inset:0; background:rgba(15,2,5,0.88); z-index:100000; display:flex; align-items:center; justify-content:center; padding:1.2rem; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);";
+            modal.dir = "rtl";
+            modal.innerHTML = `
+                <style>
+                    @keyframes mucUpdateGlowPulse {
+                        0%, 100% { filter: drop-shadow(0 0 6px rgba(197, 155, 39, 0.45)); }
+                        50% { filter: drop-shadow(0 0 16px rgba(16, 185, 129, 0.85)); }
+                    }
+                    @keyframes mucNumberPop {
+                        0% { transform: scale(0.92); }
+                        50% { transform: scale(1.05); }
+                        100% { transform: scale(1); }
+                    }
+                    .muc-update-card {
+                        background: #ffffff;
+                        color: #0F172A;
+                        border-radius: 24px;
+                        width: 100%;
+                        max-width: 380px;
+                        padding: 2rem 1.5rem;
+                        text-align: center;
+                        box-shadow: 0 30px 60px rgba(0,0,0,0.6);
+                        border-top: 6px solid #C59B27;
+                        animation: mucCircleScale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+                    }
+                </style>
+                <div class="muc-update-card">
+                    <!-- الدائرة المتوهجة والعداد من 1 إلى 100 -->
+                    <div style="position:relative; width:135px; height:135px; margin:0 auto 1.25rem;">
+                        <svg style="width:135px; height:135px; transform:rotate(-90deg); animation: mucUpdateGlowPulse 2.2s infinite ease-in-out;" viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r="42" fill="none" stroke="#F1F5F9" stroke-width="8"></circle>
+                            <circle id="muc-update-circle-bar" cx="50" cy="50" r="42" fill="none" stroke="url(#mucUpdateGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"></circle>
+                            <defs>
+                                <linearGradient id="mucUpdateGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#C59B27"/>
+                                    <stop offset="60%" stop-color="#F59E0B"/>
+                                    <stop offset="100%" stop-color="#10B981"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                        <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                            <span id="muc-update-percent-val" style="font-size:1.75rem; font-weight:900; color:#7A0C16; font-family:'Cairo', monospace; line-height:1; letter-spacing:-0.5px;">1%</span>
+                            <div id="muc-update-center-icon-wrap" style="margin-top:5px;">
+                                <i id="muc-update-center-icon" class="fa-solid fa-arrows-rotate fa-spin" style="color:#C59B27; font-size:1.1rem;"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3 id="muc-update-title" style="font-size:1.18rem; font-weight:800; color:#7A0C16; margin-bottom:6px;">
+                        جاري فحص وتحديث المنظومة...
+                    </h3>
+                    <p id="muc-update-status" style="font-size:0.86rem; color:#64748B; font-weight:700; line-height:1.5; min-height:42px; margin-bottom:12px;">
+                        الاتصال بسيرفر الجامعة والتحقق من الإصدار...
+                    </p>
+
+                    <button type="button" id="btn-muc-update-done" class="btn d-none" style="background:#10B981; color:#fff; font-weight:800; padding:0.75rem; border-radius:12px; margin-top:8px;">
+                        <i class="fa-solid fa-circle-check"></i> <span>Done</span>
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            return modal;
+        }
+
+// 🔄 محرك التحديث الذكي: فحص فوري بدون عداد لو محدث + عداد انسيابي 1 إلى 100 لو فيه جديد
+        async function runForceAppUpdate(btn) {
+            // 1. فحص الاتصال بالإنترنت أولاً لحماية الأوفلاين
+            if (!navigator.onLine) {
+                await showCustomAlert(
+                    "لا يتوفر اتصال بالإنترنت",
+                    "شغّل الإنترنت يا بشمهندس وافتح Wi-Fi أو بيانات الهاتف وحاول تاني علشان ينزلك كل التحديثات الجديدة!\n\n(الموقع شغال معاك أوفلاين حالياً طبيعي جداً بدون أي مشاكل)",
+                    false
+                );
+                return;
+            }
+
+            const origBtnContent = btn ? btn.innerHTML : "";
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-arrows-rotate fa-spin"></i> <span>فحص...</span>`;
+            }
+
+            let remoteCacheName = "";
+            let hasNewUpdate = false;
+
+            try {
+                // فحص ملف sw.js السحابي مباشرة لمعرفة إصدار السيرفر
+                const swRes = await Promise.race([
+                    fetch("./sw.js?check=" + Date.now(), { cache: "no-store" }),
+                    new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 3500))
+                ]);
+
+                if (swRes && swRes.ok) {
+                    const swText = await swRes.text();
+                    const match = swText.match(/CACHE_NAME\s*=\s*["']([^"']+)["']/);
+                    if (match && match[1]) {
+                        remoteCacheName = match[1];
+                    }
+                }
+
+                // مقارنة إصدار السيرفر بالكاشات الموجودة على تليفون الطالب
+                if (remoteCacheName && "caches" in window) {
+                    const currentCaches = await caches.keys();
+                    hasNewUpdate = !currentCaches.includes(remoteCacheName);
+                }
+
+                // فحص إضافي من خلال تسجيل الـ Service Worker
+                if ("serviceWorker" in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg) {
+                        await reg.update();
+                        if (reg.installing || reg.waiting) {
+                            hasNewUpdate = true;
+                        }
+                    }
+                }
+            } catch (err) {
+                console.warn("Check update notice:", err);
+            }
+
+            // 2. إذا كان الطالب على أحدث نسخة بالفعل -> لا داعي للعداد، تنبيه مباشر وفوري!
+            if (!hasNewUpdate) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnContent;
+                }
+                await showCustomAlert(
+                    "أنت على أحدث نسخة يا بشمهندس! ✨",
+                    "مفيش أي تحديثات جديدة نازلة على السيرفر حالياً..\n\nتطبيقك متحدث بالكامل ومؤمن 100% لأي محاضرة أو سكشن سواء أونلاين أو أوفلاين، كل حاجة معاك تمام ومظبوطة! 👍",
+                    false
+                );
+                return;
+            }
+
+            // 3. في حال وجود تحديث جديد فقط -> تشغيل العداد الدائري الانسيابي من 1 إلى 100
+            const modal = createUpdateProgressModal();
+            const circleBar = document.getElementById("muc-update-circle-bar");
+            const percentVal = document.getElementById("muc-update-percent-val");
+            const titleEl = document.getElementById("muc-update-title");
+            const statusEl = document.getElementById("muc-update-status");
+            const doneBtn = document.getElementById("btn-muc-update-done");
+            const iconWrap = document.getElementById("muc-update-center-icon-wrap");
+
+            const circumference = 264;
+            let currentDisplayNumber = 1;
+
+            function smoothCountTo(targetNumber, durationMs) {
+                return new Promise((resolve) => {
+                    const startNum = currentDisplayNumber;
+                    const change = targetNumber - startNum;
+                    const startTime = performance.now();
+
+                    function updateTick(now) {
+                        const elapsed = now - startTime;
+                        const progressRatio = Math.min(elapsed / durationMs, 1);
+                        const easeOut = 1 - Math.pow(1 - progressRatio, 2);
+                        const calculatedVal = Math.round(startNum + change * easeOut);
+
+                        if (calculatedVal !== currentDisplayNumber) {
+                            currentDisplayNumber = calculatedVal;
+                            if (percentVal) percentVal.innerText = `${currentDisplayNumber}%`;
+                            if (circleBar) {
+                                circleBar.style.strokeDashoffset = circumference - (currentDisplayNumber / 100) * circumference;
+                            }
+                        }
+
+                        if (progressRatio < 1) {
+                            requestAnimationFrame(updateTick);
+                        } else {
+                            currentDisplayNumber = targetNumber;
+                            if (percentVal) percentVal.innerText = `${targetNumber}%`;
+                            if (circleBar) {
+                                circleBar.style.strokeDashoffset = circumference - (targetNumber / 100) * circumference;
+                            }
+                            resolve();
+                        }
+                    }
+                    requestAnimationFrame(updateTick);
+                });
+            }
+
+            try {
+                // المرحلة الأولى (1% إلى 35%): جلب وتجهيز التحديث الجديد
+                titleEl.innerText = "جاري تنزيل التحديث الجديد...";
+                statusEl.innerText = "تم رصد إصدار حديث على السيرفر.. جاري استلام الملفات البرمجية...";
+                await smoothCountTo(35, 700);
+
+                // المرحلة الثانية (35% إلى 80%): تثبيت وتأمين الملفات للأوفلاين
+                titleEl.innerText = "تثبيت وتأمين المنظومة...";
+                statusEl.innerText = "تحديث شاشات الحضور والأصول وتأمين عملها في وضع الأوفلاين...";
+
+                if ("caches" in window && remoteCacheName) {
+                    const cache = await caches.open(remoteCacheName);
+const assets = ["./index.html", "./firebase.js", "./config.js", "./errors-guide.js", "./logo.png", "./logo.jpg", "./may.jpg", "./manifest.json"];
+                    for (const u of assets) {
+                        try {
+                            const fresh = await fetch(new Request(u, { cache: "reload" }));
+                            if (fresh && fresh.status === 200) await cache.put(u, fresh);
+                        } catch (_) {}
+                    }
+                }
+                await smoothCountTo(82, 800);
+
+                // المرحلة الثالثة (82% إلى 100%): إنهاء التثبيت
+                titleEl.innerText = "اكتمال التحديث...";
+                statusEl.innerText = "تطبيق التعديلات وحفظ النسخة المعتمدة على جهازك...";
+                await smoothCountTo(100, 500);
+
+                // إظهار رسالة النجاح المنطقية والريستارت
+                if (iconWrap) iconWrap.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#10B981; font-size:1.5rem; animation: mucCircleScale 0.3s ease-out;"></i>`;
+                titleEl.innerText = "تم تثبيت التحديث بنجاح! 🎉";
+                statusEl.innerText = "تم تنزيل النسخة الجديدة وحفظها كاملة على تليفونك للعمل أوفلاين وأونلاين.. جاري فتح النسخة المحدثة فوراً!";
+                
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1400);
+
+            } catch (err) {
+                console.warn("Update notice:", err);
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnContent;
+                }
+                modal.remove();
+                await showCustomAlert("تنبيه", "حدث بطء أثناء تنزيل التحديث. يرجى المحاولة مرة أخرى.");
+            }
+        }
+
+        document.getElementById("btn-force-update-app")?.addEventListener("click", function() {
+            runForceAppUpdate(this);
+        });
+
+        // دالة إدخال البيانات الأنيقة بدون prompt
+        function showCustomPrompt(title, message, defaultValue = "") {
+            return new Promise((resolve) => {
+                const modal = document.getElementById("custom-app-modal");
+                const input = document.getElementById("modal-app-input");
+                document.getElementById("modal-app-title").innerText = title;
+                document.getElementById("modal-app-message").innerText = message;
+                document.getElementById("modal-app-input-container").classList.remove("d-none");
+                document.getElementById("btn-modal-app-cancel").classList.remove("d-none");
+
+                input.value = defaultValue;
+                modal.classList.remove("d-none");
+                setTimeout(() => input.focus(), 50);
+
+                document.getElementById("btn-modal-app-ok").onclick = () => {
+                    modal.classList.add("d-none");
+                    resolve(input.value.trim());
+                };
+                document.getElementById("btn-modal-app-cancel").onclick = () => {
+                    modal.classList.add("d-none");
+                    resolve(null);
+                };
+            });
+        }
+function isServerUpgradeOrQuotaError(err) {
+            const code = String(err?.code || "").toLowerCase();
+            const msg = String(err?.message || err || "").toLowerCase();
+            return (
+                code.includes("resource-exhausted") ||
+                code.includes("unavailable") ||
+                code.includes("deadline-exceeded") ||
+                msg.includes("resource-exhausted") ||
+                msg.includes("quota") ||
+                msg.includes("exceeded") ||
+                msg.includes("unavailable") ||
+                msg.includes("503") ||
+                msg.includes("429")
+            );
+        }
+
+        function getPoliteMaintenanceMessage() {
+            return "🛠️ جاري حالياً تنفيذ أعمال تطوير وتحديث على خوادم المنظومة لرفع كفاءة الأداء والاستيعاب.\n" +
+                   "يرجى المحاولة مرة أخرى بعد قليل، أو التسجيل عبر كود/باركود الأوفلاين (Offline) لحين اكتمال التحديث.\n\n" +
+                   "Server servers are currently undergoing scheduled upgrades to enhance performance. Please try again later.";
+        }
+
+        // تحويل أكواد الأخطاء لرسائل مفهومة ومهذبة للطالب
+        function friendlyError(err) {
+            if (isServerUpgradeOrQuotaError(err)) {
+                return getPoliteMaintenanceMessage();
+            }
+            const m = String(err?.message || err || "");
+            if (m.startsWith("WRONG_SECTION:")) {
+                const parts = m.split(":");
+                const stdName = parts[1] || "الطالب";
+                const stdSec = parts[2] || "سكشن آخر";
+                const targetSec = parts[3] || "هذا السكشن";
+                const taName = parts[4] ? ` (${parts[4]})` : "";
+                return `🚫 غير مسموح بتسجيل الحضور!\nالطالب (${stdName}) مقيد في [${stdSec}] ولا يمكنه التسجيل في [${targetSec}]${taName}.\n\nYou are registered in [${stdSec}] and cannot check into [${targetSec}].`;
+            }
+            if (m.startsWith("NOT_ENROLLED:")) {
+                const parts = m.split(":");
+                return `${parts[1]} غير مقيد في مقرر (${parts.slice(2).join(":")}). تواصل مع الدكتور.\n\nYou are not enrolled in this course. Please contact your doctor.`;
+            }
+            return m;
+        }
+const welcomeBar = document.getElementById("student-welcome-bar");
+        const welcomeNameEl = document.getElementById("welcome-student-name");
+        const welcomeIdEl = document.getElementById("welcome-student-id");
+
+// 🔒 بصمة وخزنة هوية الهاتف (تحفظ هوية الجهاز ومالكه في LocalStorage + Cookies + Cache Storage)
+        function getHardwareDeviceKey() {
+            let savedKey = localStorage.getItem("muc_hw_bound_key");
+            if (!savedKey) {
+                const match = document.cookie.match(/(?:^|;\s*)muc_hw_bound_key=([^;]*)/);
+                if (match && match[1]) savedKey = decodeURIComponent(match[1]);
+            }
+            if (!savedKey) {
+                const sig = `${Math.min(screen.width, screen.height)}x${Math.max(screen.width, screen.height)}x${screen.colorDepth}_${navigator.hardwareConcurrency || 4}_${navigator.platform || "MUC"}`;
+                let h = 0;
+                for (let i = 0; i < sig.length; i++) { h = ((h << 5) - h) + sig.charCodeAt(i); h |= 0; }
+                const rand = Math.random().toString(36).substring(2, 10);
+                savedKey = `hw_${Math.abs(h).toString(36)}_${rand}`;
+            }
+            localStorage.setItem("muc_hw_bound_key", savedKey);
+            document.cookie = `muc_hw_bound_key=${encodeURIComponent(savedKey)}; max-age=31536000; path=/; SameSite=Lax`;
+            return savedKey;
+        }
+        let myHardwareKey = getHardwareDeviceKey();
+
+        // خزنة عميقة داخل Cache Storage لمنع تبديل الحساب حتى لو مسح الطالب الكوكيز
+        async function saveIdentityToVault(hwKey, ownerSid, ownerName) {
+            try {
+                localStorage.setItem("muc_bound_owner_id", ownerSid);
+                document.cookie = `muc_bound_owner_id=${encodeURIComponent(ownerSid)}; max-age=31536000; path=/; SameSite=Lax`;
+                if ("caches" in window) {
+                    const cache = await caches.open("muc_device_identity_vault_v1");
+                    await cache.put("/__muc_identity_lock", new Response(JSON.stringify({ hwKey, ownerSid, ownerName })));
+                }
+            } catch (_) {}
+        }
+
+        async function loadIdentityFromVault() {
+            try {
+                if ("caches" in window) {
+                    const cache = await caches.open("muc_device_identity_vault_v1");
+                    const res = await cache.match("/__muc_identity_lock");
+                    if (res) {
+                        const data = await res.json();
+                        if (data && data.hwKey) {
+                            myHardwareKey = data.hwKey;
+                            localStorage.setItem("muc_hw_bound_key", data.hwKey);
+                            document.cookie = `muc_hw_bound_key=${encodeURIComponent(data.hwKey)}; max-age=31536000; path=/; SameSite=Lax`;
+                        }
+                        return data;
+                    }
+                }
+            } catch (_) {}
+            const cookieOwner = (document.cookie.match(/(?:^|;\s*)muc_bound_owner_id=([^;]*)/) || [])[1];
+            const localOwner = localStorage.getItem("muc_bound_owner_id") || (cookieOwner ? decodeURIComponent(cookieOwner) : "");
+            return localOwner ? { hwKey: myHardwareKey, ownerSid: localOwner } : null;
+        }
+
+        async function clearIdentityVault() {
+            try {
+                localStorage.removeItem("muc_bound_owner_id");
+                document.cookie = "muc_bound_owner_id=; max-age=0; path=/";
+                if ("caches" in window) {
+                    await caches.delete("muc_device_identity_vault_v1");
+                }
+            } catch (_) {}
+        }
+
+        // حفظ واسترجاع الرقم الجامعي والاسم نهائياً من LocalStorage + Cookies لمدة 365 يوماً
+        function saveStudentIdPermanently(sid, sname = "") {
+            localStorage.setItem("muc_saved_student_id", sid);
+            document.cookie = `muc_saved_student_id=${encodeURIComponent(sid)}; max-age=31536000; path=/; SameSite=Lax`;
+            if (sname) {
+                localStorage.setItem(`muc_student_name_${sid}`, sname);
+                localStorage.setItem("muc_saved_student_name", sname);
+                document.cookie = `muc_saved_student_name=${encodeURIComponent(sname)}; max-age=31536000; path=/; SameSite=Lax`;
+            }
+            saveIdentityToVault(myHardwareKey, sid, sname);
+        }
+
+        function getSavedStudentId() {
+            const fromLocal = localStorage.getItem("muc_saved_student_id");
+            if (fromLocal) return fromLocal;
+            const match = document.cookie.match(/(?:^|;\s*)muc_saved_student_id=([^;]*)/);
+            if (match && match[1]) {
+                const decoded = decodeURIComponent(match[1]);
+                localStorage.setItem("muc_saved_student_id", decoded);
+                return decoded;
+            }
+            return "";
+        }
+
+        function getSavedStudentName(sid) {
+            const fromLocal = localStorage.getItem(`muc_student_name_${sid}`) || localStorage.getItem("muc_saved_student_name");
+            if (fromLocal) return fromLocal;
+            const match = document.cookie.match(/(?:^|;\s*)muc_saved_student_name=([^;]*)/);
+            if (match && match[1]) {
+                const decoded = decodeURIComponent(match[1]);
+                localStorage.setItem(`muc_student_name_${sid}`, decoded);
+                return decoded;
+            }
+            return "";
+        }
+
+        function askAnimatedIdConfirmation(sid, sname) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById("id-lock-confirm-modal");
+                document.getElementById("confirm-std-name").innerText = sname || "طالب جامعة مايو";
+                document.getElementById("confirm-std-id").innerText = sid;
+                modal.classList.remove("d-none");
+
+                document.getElementById("btn-id-confirm-yes").onclick = () => {
+                    modal.classList.add("d-none");
+                    resolve(true);
+                };
+                document.getElementById("btn-id-confirm-no").onclick = () => {
+                    modal.classList.add("d-none");
+                    resolve(false);
+                };
+            });
+        }
+
+        async function getReadablePhoneName() {
+            try {
+                const ua = navigator.userAgent || "";
+                if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+                    try {
+                        const vals = await navigator.userAgentData.getHighEntropyValues(["model", "platform", "platformVersion"]);
+                        if (vals && vals.model) {
+                            return `${vals.model} (${vals.platform || "Android"} ${vals.platformVersion || ""})`.trim();
+                        }
+                    } catch (e) {}
+                }
+                let deviceModel = "هاتف ذكي";
+                if (/iPhone/i.test(ua)) {
+                    const iosVer = (ua.match(/OS (\d+_\d+)/) || ["", ""])[1].replace("_", ".");
+                    deviceModel = `Apple iPhone ${iosVer ? `(iOS ${iosVer})` : ""}`;
+                } else if (/iPad/i.test(ua)) {
+                    deviceModel = "Apple iPad";
+                } else if (/Android/i.test(ua)) {
+                    const m = ua.match(/Android\s+([\d.]+);\s*([^;)]+)/i);
+                    if (m) {
+                        const modelCode = m[2].replace(/Build\/.*/i, "").trim();
+                        deviceModel = `${modelCode} (Android ${m[1]})`;
+                    } else {
+                        deviceModel = "هاتف Android";
+                    }
+                } else if (/Windows/i.test(ua)) {
+                    deviceModel = "جهاز Windows PC";
+                } else if (/Mac/i.test(ua)) {
+                    deviceModel = "جهاز Mac";
+                }
+                let browser = "Browser";
+                if (/Edg/i.test(ua)) browser = "Edge";
+                else if (/CriOS|Chrome/i.test(ua)) browser = "Chrome";
+                else if (/Safari/i.test(ua)) browser = "Safari";
+                return `${deviceModel} — ${browser}`;
+            } catch (e) {
+                return "هاتف الطالب";
+            }
+        }
+
+        function clearStudentLocalBinding(cleanId) {
+            localStorage.removeItem("muc_saved_student_id");
+            localStorage.removeItem("muc_saved_student_name");
+            localStorage.removeItem(`muc_student_name_${cleanId}`);
+            localStorage.removeItem(`muc_lock_claimed_${cleanId}`);
+            document.cookie = "muc_saved_student_id=; max-age=0; path=/";
+            document.cookie = "muc_saved_student_name=; max-age=0; path=/";
+            clearIdentityVault();
+        }
+
+        // دالة التحقق من ملكية الـ ID وتفعيله نهائياً (هاتف واحد ومتصفح واحد لكل طالب 1/1)
+        async function activateStudentProfile(sid, isFirstTimeSetup = false) {
+            const cleanId = String(sid || "").trim();
+            if (!cleanId) return false;
+
+            const vaultData = await loadIdentityFromVault();
+            let stdName = getSavedStudentName(cleanId);
+
+            if (!isFirstTimeSetup) {
+                inputId.value = cleanId;
+                welcomeNameEl.innerText = stdName || "طالب جامعة مايو";
+                welcomeIdEl.innerText = cleanId;
+                welcomeBar.classList.remove("d-none");
+                inputStep.classList.add("d-none");
+                resultStep.classList.add("d-none");
+                scannerStep.classList.remove("d-none");
+            }
+
+const _profVerKey = `muc_prof_ver_${String(sid).trim()}`;
+const _lastProfVer = Number(localStorage.getItem(_profVerKey) || 0);
+const needsServerProfileCheck = isFirstTimeSetup || (Date.now() - _lastProfVer > 6 * 60 * 60 * 1000);
+if (navigator.onLine && needsServerProfileCheck) {                try {
+                    const { db, auth } = await import("./firebase.js");
+                    const { signInAnonymously } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+                    const { doc, getDoc, setDoc, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+
+                    const verifyOnServer = async () => {
+                        if (!auth.currentUser) await signInAnonymously(auth);
+                        const [stdSnap, lockSnap, ownerSnap] = await Promise.all([
+                            getDoc(doc(db, "students", cleanId)),
+                            getDoc(doc(db, "attendance_devices", `id_lock_${cleanId}`)),
+                            getDoc(doc(db, "attendance_devices", `device_owner_${myHardwareKey}`))
+                        ]);
+                        return { stdSnap, lockSnap, ownerSnap, db, doc, setDoc, serverTimestamp };
+                    };
+const res = await Promise.race([
+                        verifyOnServer(),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 10000))
+                    ]);
+
+                    if (!res.stdSnap.exists()) {
+                        clearStudentLocalBinding(cleanId);
+                        welcomeBar.classList.add("d-none");
+                        scannerStep.classList.add("d-none");
+                        inputStep.classList.remove("d-none");
+                        await showCustomAlert("الرقم الجامعي غير صحيح", `⚠️ الرقم الجامعي (${cleanId}) غير مسجل في قاعدة بيانات الجامعة! تأكد من كتابة الـ ID الصحيح.`);
+                        return false;
+                    }
+
+                    // 🛑 1. منع تبديل الحساب على نفس الهاتف: إذا كان الهاتف مملوكاً لطالب آخر في الخزنة أو السيرفر
+                    const previousOwnerId = (res.ownerSnap && res.ownerSnap.exists() && res.ownerSnap.data()?.studentId) || (vaultData && vaultData.ownerSid) || "";
+                    if (previousOwnerId && String(previousOwnerId).trim() !== cleanId) {
+                        const prevLockSnap = await getDoc(doc(res.db, "attendance_devices", `id_lock_${previousOwnerId}`)).catch(() => ({ exists: () => false }));
+                        if (prevLockSnap.exists()) {
+                            const prevName = prevLockSnap.data()?.studentName || (res.ownerSnap?.data()?.studentName) || previousOwnerId;
+                            inputId.value = "";
+                            welcomeBar.classList.add("d-none");
+                            scannerStep.classList.add("d-none");
+                            resultStep.classList.add("d-none");
+                            inputStep.classList.remove("d-none");
+                            await showCustomAlert(
+                                "ممنوع فتح حساب طالب آخر!",
+                                `🚫 هذا الهاتف مربوط بالفعل بالطالب:\n[${prevName}] (${previousOwnerId})\n\nلا يسمح النظام بفتح أكثر من حساب واحد على نفس الهاتف.`,
+                                true
+                            );
+                            return false;
+                        }
+                    }
+
+                    const stdData = res.stdSnap.data() || {};
+                    stdName = stdData.name || cleanId;
+                    try {
+                        const myCourses = stdData.enrolledCourses || [];
+                        localStorage.setItem("muc_student_courses", JSON.stringify(myCourses));
+                        localStorage.setItem("muc_student_sections", JSON.stringify(stdData.sections || {}));
+                        localStorage.setItem("muc_student_group", stdData.section || stdData.group || "");
+const mapCache = JSON.parse(localStorage.getItem("muc_course_names_map") || "{}");
+                        myCourses.forEach(cid => {
+                            if (mapCache[cid]) return; // الاسم محفوظ في الكاش - لا داعي لقراءة جديدة
+                            getDoc(doc(res.db, "courses", cid)).then(cSnap => {
+                                if (cSnap.exists()) {
+                                    const cData = cSnap.data() || {};
+                                    if (cData.courseName) {
+                                        mapCache[cid] = cData.courseCode ? `${cData.courseName} (${cData.courseCode})` : cData.courseName;
+                                        localStorage.setItem("muc_course_names_map", JSON.stringify(mapCache));
+                                    }
+                                }
+                            }).catch(() => {});
+                        });
+                    } catch (e) {}
+
+                    const lockExists = res.lockSnap.exists();
+                    const lockData = lockExists ? (res.lockSnap.data() || {}) : {};
+                    const activeDevicesArr = Array.isArray(lockData.devices) ? lockData.devices : [];
+                    const boundDevices = Array.isArray(lockData.deviceIds) 
+                        ? [...lockData.deviceIds] 
+                        : (lockData.deviceId ? [lockData.deviceId] : []);
+
+                    // اعتماد الهاتف الأول الأساسي فقط (1/1) لمنع أي متصفح خفي أو متصفح ثانٍ من الدخول
+                    const primaryBoundIds = boundDevices.slice(0, 1);
+                    const primaryDevicesArr = activeDevicesArr.slice(0, 1);
+
+                    const isMyDeviceBound = lockExists && (
+                        primaryBoundIds.includes(myHardwareKey) ||
+                        primaryBoundIds.includes(deviceId) ||
+                        primaryDevicesArr.some(d => d.deviceId === myHardwareKey || d.deviceId === deviceId || d.legacyDeviceId === deviceId || d.legacyDeviceId === myHardwareKey)
+                    );
+
+                    // 2. إذا قام المشرف بطرد الهاتف من لوحة التحكم -> يطرد فوراً
+                    if (!isFirstTimeSetup && (!lockExists || !isMyDeviceBound)) {
+                        clearStudentLocalBinding(cleanId);
+                        inputId.value = "";
+                        welcomeBar.classList.add("d-none");
+                        scannerStep.classList.add("d-none");
+                        resultStep.classList.add("d-none");
+                        inputStep.classList.remove("d-none");
+                        await showCustomAlert(
+                            "تم إلغاء ربط هذا الهاتف",
+                            `🚫 قام مشرف المنظومة بإلغاء ربط هذا الهاتف بالرقم الجامعي (${cleanId}).\n\nيرجى إدخال رقمك الجامعي الصحيح والموافقة على الربط من جديد.`,
+                            true
+                        );
+                        return false;
+                    }
+
+                    // 🛑 3. قفل الهاتف الواحد والمتصفح الواحد (1/1): يرفض فوراً أي دخول من المتصفح الخفي أو من متصفح/هاتف آخر!
+                    if (!isMyDeviceBound && primaryBoundIds.length >= 1) {
+                        inputId.value = "";
+                        welcomeBar.classList.add("d-none");
+                        scannerStep.classList.add("d-none");
+                        inputStep.classList.remove("d-none");
+                        await showCustomAlert(
+                            "الرقم الجامعي مربوط بهاتف ومتصفح آخر!",
+                            `🚫 عفواً، الرقم الجامعي (${cleanId}) مربوط بالفعل بمتصفح الطالب الأساسي (مسموح بهاتف ومتصفح واحد فقط لكل طالب)!\n\nلا يمكن فتح الحساب من المتصفح الخفي (Incognito) أو من متصفح أو هاتف آخر.`,
+                            true
+                        );
+                        return false;
+                    }
+
+                    // تأمين حفظ ملكية الهاتف للطالب الحالي
+                    if (!isFirstTimeSetup && isMyDeviceBound && (!res.ownerSnap || !res.ownerSnap.exists())) {
+                        setDoc(doc(res.db, "attendance_devices", `device_owner_${myHardwareKey}`), {
+                            deviceId: myHardwareKey,
+                            studentId: cleanId,
+                            studentName: stdName,
+                            department: stdData.department || "هندسة الحاسب",
+                            academicYear: String(stdData.academicYear || "2"),
+                            boundAt: res.serverTimestamp(),
+                            boundAtISO: new Date().toISOString()
+                        }, { merge: true }).catch(() => {});
+                    }
+
+// 4. التسجيل والربط لأول مرة (1/1) مع تأكيد الحفظ الفعلي في السيرفر قبل الدخول
+                    if (isFirstTimeSetup) {
+                        const phoneName = await getReadablePhoneName();
+                        const isConfirmed = await askAnimatedIdConfirmation(cleanId, stdName);
+                        if (!isConfirmed) {
+                            inputId.focus();
+                            return false;
+                        }
+
+                        const nowISO = new Date().toISOString();
+                        const currentDeviceObj = {
+                            deviceId: myHardwareKey,
+                            legacyDeviceId: deviceId,
+                            deviceName: phoneName,
+                            screenInfo: `${screen.width}x${screen.height}`,
+                            lockedAtISO: nowISO
+                        };
+
+                        const lockDocRef = doc(res.db, "attendance_devices", `id_lock_${cleanId}`);
+                        const ownerDocRef = doc(res.db, "attendance_devices", `device_owner_${myHardwareKey}`);
+
+                        const writeLockToServer = () => Promise.race([
+                            (async () => {
+                                await setDoc(lockDocRef, {
+                                    studentId: cleanId,
+                                    studentName: stdName,
+                                    department: stdData.department || "هندسة الحاسب",
+                                    academicYear: String(stdData.academicYear || "2"),
+                                    devices: [currentDeviceObj],
+                                    deviceIds: [myHardwareKey],
+                                    legacyDeviceIds: [deviceId],
+                                    legacyDeviceId: deviceId,
+                                    deviceId: myHardwareKey,
+                                    secondDeviceId: "",
+                                    deviceName: `[هاتف 1] ${phoneName}`,
+                                    screenInfo: `${screen.width}x${screen.height}`,
+                                    firstLockedAtISO: nowISO,
+                                    secondLockedAtISO: "",
+                                    lockedAt: res.serverTimestamp(),
+                                    lockedAtISO: nowISO
+                                }, { merge: true });
+
+                                // تسجيل ملكية الجهاز العكسية بدون تعطيل الربط الأساسي لو تأخرت
+                                setDoc(ownerDocRef, {
+                                    deviceId: myHardwareKey,
+                                    studentId: cleanId,
+                                    studentName: stdName,
+                                    department: stdData.department || "هندسة الحاسب",
+                                    academicYear: String(stdData.academicYear || "2"),
+                                    boundAt: res.serverTimestamp(),
+                                    boundAtISO: nowISO
+                                }, { merge: true }).catch(() => {});
+                            })(),
+                            new Promise((_, rej) => setTimeout(() => rej(new Error("WRITE_TIMEOUT")), 10000))
+                        ]);
+
+                        try {
+                            await writeLockToServer();
+                        } catch (firstWriteErr) {
+                            if (String(firstWriteErr?.message || "") === "WRITE_TIMEOUT") {
+                                // محاولة ثانية تلقائية في حال بطء الشبكة
+                                await writeLockToServer();
+                            } else {
+                                throw firstWriteErr;
+                            }
+                        }
+
+                        localStorage.setItem(`muc_lock_claimed_${cleanId}`, "1");
+                    }
+
+
+                } catch (e) {
+                    if (isFirstTimeSetup) {
+                        clearStudentLocalBinding(cleanId);
+                        welcomeBar.classList.add("d-none");
+                        scannerStep.classList.add("d-none");
+                        inputStep.classList.remove("d-none");
+                        const errCode = String(e?.code || e?.message || "");
+                        const isPermDenied = errCode.includes("permission-denied") || errCode.includes("PERMISSION_DENIED");
+                        await showCustomAlert(
+                            isPermDenied ? "تعذر الحفظ بسبب صلاحيات السيرفر" : "الشبكة ضعيفة حالياً",
+                            isPermDenied
+                                ? `⚠️ سيرفر قاعدة البيانات رفض تسجيل ربط الجهاز (${errCode}). يرجى مراجعة قواعد Firestore Rules لمجموعة attendance_devices.`
+                                : "⚠️ تعذر الاتصال بسيرفر الجامعة لتأكيد ربط هاتفك لأول مرة.\n\nيرجى التأكد من جودة الإنترنت والمحاولة مرة أخرى.",
+                            true
+                        );
+                        return false;
+                    }
+                }
+            } else if (isFirstTimeSetup) {
+                await showCustomAlert(
+                    "مطلوب اتصال بالإنترنت",
+                    "⚠️ تفعيل الرقم الجامعي وربطه بالهاتف لأول مرة يتطلب اتصالاً بالإنترنت.\n\nيرجى فتح Wi-Fi أو بيانات الهاتف والمحاولة مرة أخرى.",
+                    true
+                );
+                return false;
+            }
+
+            if (!stdName || stdName === "طالب جامعة مايو") {
+                try {
+                    const localMap = JSON.parse(localStorage.getItem(`muc_student_name_${cleanId}`) || "null");
+                    if (localMap) stdName = localMap;
+                } catch(e) {}
+            }
+
+            if (stdName && stdName !== "طالب جامعة مايو") {
+                saveStudentIdPermanently(cleanId, stdName);
+                welcomeNameEl.innerText = stdName;
+            } else {
+                saveStudentIdPermanently(cleanId, "");
+                welcomeNameEl.innerText = `طالب (${cleanId})`;
+            }
+
+            inputId.value = cleanId;
+            welcomeIdEl.innerText = cleanId;
+            welcomeBar.classList.remove("d-none");
+
+            inputStep.classList.add("d-none");
+            resultStep.classList.add("d-none");
+            scannerStep.classList.remove("d-none");
+            if (navigator.onLine && needsServerProfileCheck) {
+    localStorage.setItem(_profVerKey, String(Date.now()));
+}
+            return true;
+        }
+
+// 🕵️‍♂️ 1. دالة كشف وحظر المتصفح الخفي (Incognito Detector)
+async function isIncognitoMode() {
+            try {
+                // فحص متصفح Safari الحديث على iPhone و iPad بدون خطأ openDatabase
+                if (navigator.vendor && navigator.vendor.includes("Apple")) {
+                    if (navigator.storage && typeof navigator.storage.getDirectory === "function") {
+                        try {
+                            await navigator.storage.getDirectory();
+                        } catch (e) {
+                            if (e && e.name === "SecurityError") return true;
+                        }
+                    }
+                    return false;
+                }
+                // فحص متصفحات Chromium بدون حظر الهواتف ذات المساحة الممتلئة
+                if ("storage" in navigator && "estimate" in navigator.storage) {
+                    const { quota, usage } = await navigator.storage.estimate();
+                    if (quota && quota < 60000000 && (!usage || usage === 0)) return true;
+                }
+                // فحص متصفح Firefox
+                if ("MozAppearance" in document.documentElement.style) {
+                    return new Promise((resolve) => {
+                        const req = indexedDB.open("muc_incognito_test");
+                        req.onerror = () => resolve(true);
+                        req.onsuccess = () => resolve(false);
+                    });
+                }
+            } catch (_) {
+                return false;
+            }
+            return false;
+        }
+
+        // 🛑 2. منع الدخول من المتصفح الخفي وتجميد الشاشة
+        function blockIncognitoUser() {
+            document.body.innerHTML = `
+                <div style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: linear-gradient(135deg, #1e0508, #4a040a); font-family: 'Cairo', sans-serif;" dir="rtl">
+                    <div style="background: #ffffff; color: #0F172A; max-width: 420px; width: 100%; border-radius: 20px; padding: 2rem 1.5rem; text-align: center; box-shadow: 0 25px 50px rgba(0,0,0,0.6); border-top: 6px solid #DC2626;">
+                        <div style="width: 75px; height: 75px; border-radius: 50%; background: #FEE2E2; color: #DC2626; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; font-size: 2.2rem;">
+                            <i class="fa-solid fa-user-secret"></i>
+                        </div>
+                        <h3 style="color: #7A0C16; font-size: 1.3rem; font-weight: 800; margin-bottom: 0.6rem;">
+                            ممنوع استخدام المتصفح الخفي!
+                        </h3>
+                        <p style="color: #475569; font-size: 0.95rem; font-weight: 700; line-height: 1.6; margin-bottom: 1.25rem;">
+                            عفواً يا بشمهندس، تم رصد فتح المنظومة في وضع <strong>(Incognito / Private Browsing)</strong>.<br>
+                            حرصاً على أمان بصمة جهازك وتوثيق حضورك، يُرجى إغلاق علامة التبويب هذه وفتح الرابط من <strong>المتصفح العادي</strong>.
+                        </p>
+                        <div style="background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 12px; padding: 10px; font-size: 0.82rem; color: #64748B; font-weight: 700;">
+                            جامعة مايو بالقاهرة — منظومة الحضور الذكي
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+// 🚀 3. تشغيل الفحص وتجهيز اتصال السيرفر عند الإقلاع
+        (async function initAppStartup() {
+            if (navigator.onLine) {
+                ensureStudentAuth().catch(() => {});
+            }
+            const isPrivate = await isIncognitoMode();
+            if (isPrivate) {
+                blockIncognitoUser();
+                return;
+            }
+
+            const initialSavedId = getSavedStudentId();
+            if (initialSavedId && initialSavedId.length >= 7) {
+                activateStudentProfile(initialSavedId, false);
+            } else {
+                localStorage.removeItem("muc_saved_student_id");
+                welcomeBar.classList.add("d-none");
+                inputStep.classList.remove("d-none");
+                scannerStep.classList.add("d-none");
+            }
+        })();
+
+        // حفظ الرقم الجامعي عند الضغط على زر الدخول في البداية
+        document.getElementById("attendance-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const sid = inputId.value.trim();
+            if (!sid || sid.length < 7) {
+                await showCustomAlert("تنبيه", "يرجى إدخال رقمك الجامعي الصحيح (وليس كود المحاضرة المكون من 6 أرقام).");
+                return;
+            }
+            const btn = document.getElementById("btn-submit");
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> جاري التحقق...`;
+            try {
+                await activateStudentProfile(sid, true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<span>تسجيل الدخول ومتابعة (Continue)</span> <i class="fa-solid fa-arrow-right"></i>`;
+            }
+        });
+
+
+
+        // 🔒 منع فتح الروابط الخارجية المباشرة خارج صفحة الطالب
+        if (activeSessionId || activeToken) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+            activeSessionId = null;
+            activeToken = null;
+        }
+const footerCreditsBar = document.getElementById("app-footer-credits");
+let html5QrScanner = null;
+        btnTriggerCam?.addEventListener("click", async () => {
+            // إخفاء شريط الترحيب وسطر التصميم فور فتح شاشة الكاميرا
+            welcomeBar.classList.add("d-none");
+            footerCreditsBar?.classList.add("d-none");
+
+            try {
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    const streamTest = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                    streamTest.getTracks().forEach(t => t.stop());
+                }
+                btnTriggerCam.classList.add("d-none");
+                qrBox.classList.remove("d-none");
+                startCameraScanner();
+            } catch (err) {
+                const msg = String(err?.message || err?.name || "");
+                if (msg.includes("NotAllowedError") || msg.includes("Permission") || msg.includes("bubble") || msg.includes("overlay")) {
+                    // إعادة إظهارهما إذا لم تفتح الكاميرا وظل الطالب في الشاشة الرئيسية
+                    welcomeBar.classList.remove("d-none");
+                    footerCreditsBar?.classList.remove("d-none");
+                    await showCustomAlert(
+                        "تنبيه صلاحية الكاميرا",
+                        "تعذر فتح إذن الكاميرا بسبب وجود تطبيق عائم على الشاشة (مثل: فقاعات ماسنجر، تطبيق تسجيل الشاشة، أو فلتر الإضاءة الليلية).\n\nيرجى إغلاق أي نافذة عائمة وسحب فقاعات الشات لأسفل، ثم إعادة المحاولة.",
+                        true
+                    );
+                } else {
+                    btnTriggerCam.classList.add("d-none");
+                    qrBox.classList.remove("d-none");
+                    startCameraScanner();
+                }
+            }
+        });
+
+// 🔊 محرك المؤثرات الصوتية الذكي للنجاح والفشل (Web Audio API - يعمل 100% أوفلاين بدون ملفات)
+        function playFeedbackSound(isSuccess) {
+            try {
+                if (navigator.vibrate) {
+                    navigator.vibrate(isSuccess ? [70] : [130, 60, 130]);
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const now = ctx.currentTime;
+
+                if (isSuccess) {
+                    // نغمة نجاح ثلاثية مبهجة ونقية (C5 -> E5 -> C6)
+                    const notes = [523.25, 659.25, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "sine";
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+                        gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.09 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.38);
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.09);
+                        osc.stop(now + idx * 0.09 + 0.4);
+                    });
+                } else {
+                    // نغمة خطأ وتنبيه مزدوجة واضحة (F3 -> C3)
+                    const errNotes = [196.00, 146.83];
+                    errNotes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "triangle";
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+
+                        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+                        gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.16 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.22);
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.16);
+                        osc.stop(now + idx * 0.16 + 0.24);
+                    });
+                }
+            } catch (e) {}
+        }
+
+// دالة تنفيذ تسجيل الحضور الذكي بمجرد لقط الـ QR (أونلاين وأوفلاين)
+async function processInstantQrCheckIn() {
+            const sid = getSavedStudentId() || inputId.value.trim();
+            const studentRealName = getSavedStudentName(sid) || "طالب";
+            const btnPin = document.getElementById("btn-enter-pin");
+            const origCamHtml = btnTriggerCam.innerHTML;
+            btnTriggerCam.disabled = true;
+            if (btnPin) btnPin.disabled = true;
+            btnTriggerCam.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري تسجيل الحضور... (Checking in...)</span>`;
+
+            try {
+                // أ. لو الباركود لمحاضرة أوفلاين
+                if (offlinePayload) {
+                    const enrolledLocal = JSON.parse(localStorage.getItem("muc_student_courses") || "[]").map(c => String(c).toLowerCase().trim());
+                    if (enrolledLocal.length > 0) {
+                        const targetCidLower = String(offlinePayload.c || "").toLowerCase().trim();
+                        const isPraxisTarget = targetCidLower.includes("praxis") || String(offlinePayload.cn || "").toLowerCase().includes("praxis");
+                        const targetIdx = (targetCidLower && targetCidLower !== "muc_course") ? getCoursePinIndex(targetCidLower) : -1;
+
+                        const isLocallyEnrolled = (targetCidLower && targetCidLower !== "muc_course" && enrolledLocal.includes(targetCidLower)) ||
+                                                  (targetIdx >= 0 && enrolledLocal.some(c => getCoursePinIndex(c) === targetIdx)) ||
+                                                  (isPraxisTarget && enrolledLocal.some(c => c.includes("praxis") || c.includes("cse212")));
+
+                        if (!isLocallyEnrolled) {
+                            throw new Error(`NOT_ENROLLED:${studentRealName}:${offlinePayload.cn || "هذا المقرر"}`);
+                        }
+                    }
+
+                    const realLectureNum = Number(offlinePayload.l ?? offlinePayload.ln ?? offlinePayload.lectureNumber ?? 1);
+                    await queueOfflineAttendance({
+                        studentId: sid,
+                        studentName: studentRealName,
+                        sessionId: offlinePayload.s,
+                        courseId: offlinePayload.c,
+                        courseName: offlinePayload.cn,
+                        lectureNumber: realLectureNum,
+                        timeSlot: offlinePayload.t,
+                        hash: offlinePayload.h,
+                        sessionStart: offlinePayload.ts,
+                        sessionType: offlinePayload.st,
+                        group: offlinePayload.g,
+                        hostRole: offlinePayload.hr,
+                        doctorId: offlinePayload.d
+                    });
+
+if (navigator.onLine) {
+                        window._suppressSyncPopup = true;
+                        try {
+                            await syncPendingAttendance();
+                        } finally {
+                            window._suppressSyncPopup = false;
+                        }
+                    }
+                    refreshPendingBanner();
+
+                    const syncErr = localStorage.getItem("muc_sync_error");
+                    if (syncErr) {
+                        localStorage.removeItem("muc_sync_error");
+                        throw new Error(syncErr);
+                    }
+
+                    const isAlreadySynced = getPendingCount() === 0;
+                    if (isAlreadySynced) {
+                        showResult(true, "Attendance Confirmed Successfully!", "Your attendance has been uploaded and registered on the server.");
+                        document.getElementById("rcpt-status").innerText = "Present ✔";
+                    } else {
+                        showResult(true, "Attendance Saved Offline!", "Saved locally on your phone. It will upload automatically once internet is available.");
+                        document.getElementById("rcpt-status").innerText = "Saved Offline ⏳ (Pending Sync)";
+                    }
+
+                    document.getElementById("rcpt-name").innerText = getSavedStudentName(sid) || studentRealName;
+                    document.getElementById("rcpt-id").innerText = sid;
+                    document.getElementById("rcpt-course").innerText = String(offlinePayload.cn || "").toLowerCase().includes("praxis") ? "Praxis Programming" : (offlinePayload.cn || "Course");
+const offType = offlinePayload.st === "lab" ? "Lab" : (offlinePayload.st === "section" ? "Section" : "Lecture");
+document.getElementById("rcpt-lecture").innerText = `${offType} #${realLectureNum}`;
+                                        document.getElementById("rcpt-date").innerText = new Date().toLocaleDateString("en-US");
+                    document.getElementById("rcpt-time").innerText = new Date().toLocaleTimeString("en-US");
+                    document.getElementById("receipt-box").classList.remove("d-none");
+                    return;
+                }
+
+                // ب. لو الباركود لمحاضرة أونلاين
+                if (!navigator.onLine) {
+                    throw new Error("🌐 هذه المحاضرة أونلاين (مباشرة) وتتطلب اتصالاً بالإنترنت لتسجيل حضورك فوراً على شاشة المدرج!\n\nيرجى فتح بيانات الهاتف (Mobile Data) أو الـ Wi-Fi والمحاولة مرة أخرى.");
+                }
+
+                let res;
+                try {
+                    res = await recordStudentAttendance(activeSessionId, activeToken, sid, deviceId);
+                } catch (firstErr) {
+                    const fm = String(firstErr?.message || "");
+                    if (fm === "NETWORK_TIMEOUT" || fm.includes("Failed to fetch") || fm.includes("network-request-failed")) {
+                        // محاولة ثانية تلقائية فورية عند ازدحام الشبكة بالمدرج
+                        res = await recordStudentAttendance(activeSessionId, activeToken, sid, deviceId);
+                    } else {
+                        throw firstErr;
+                    }
+                }
+
+                if (res.studentName) {
+                    saveStudentIdPermanently(sid, res.studentName);
+                    welcomeNameEl.innerText = res.studentName;
+                }
+                refreshPendingBanner();
+                const typeName = res.sessionType === "lab" ? "Lab" : (res.sessionType === "section" ? "Section" : "Lecture");
+                const lecNum = res.lectureNumber || window.lastScannedLecNo || 1;
+                showResult(true, "Attendance Confirmed Successfully!", "Your attendance has been recorded on the live classroom screen.");
+                document.getElementById("rcpt-name").innerText = res.studentName;
+                document.getElementById("rcpt-id").innerText = res.studentId;
+                document.getElementById("rcpt-course").innerText = String(res.courseName || "").toLowerCase().includes("praxis") ? "Praxis Programming" : res.courseName;
+                document.getElementById("rcpt-lecture").innerText = `${typeName} #${lecNum}`;
+                document.getElementById("rcpt-date").innerText = res.date;
+                document.getElementById("rcpt-time").innerText = res.time;
+                document.getElementById("rcpt-status").innerText = res.status === "Present" ? "Present ✔" : "Late";
+                document.getElementById("receipt-box").classList.remove("d-none");
+            } catch (err) {
+                const errMsg = String(err.message || "");
+                if (errMsg === "NETWORK_TIMEOUT" || errMsg.includes("Failed to fetch") || errMsg.includes("network-request-failed")) {
+                    showResult(false, "Weak Network Signal", "⚠️ إشارة الإنترنت في المدرج ضعيفة جداً حالياً. يرجى الضغط على Try Again للمحاولة مرة أخرى.");
+                    return;
+                }
+isExpiredQrError = errMsg.includes("expired") || errMsg.includes("صلاحية");
+                showResult(false, "Check-in Failed", friendlyError(err));
+            } finally {
+                btnTriggerCam.disabled = false;
+                if (btnPin) btnPin.disabled = false;
+                btnTriggerCam.innerHTML = origCamHtml;
+            }
+        }
+
+        async function startCameraScanner() {
+            if (typeof Html5Qrcode === "undefined") {
+                await showCustomAlert("Camera Initializing", "Please make sure you have opened the page online at least once.");
+                btnTriggerCam.classList.remove("d-none");
+                qrBox.classList.add("d-none");
+                return;
+            }
+
+            try {
+                if (html5QrScanner) {
+                    try { await html5QrScanner.clear(); } catch(e) {}
+                }
+                html5QrScanner = new Html5Qrcode("qr-reader");
+                await html5QrScanner.start(
+                    { facingMode: "environment" },
+                    { 
+                        fps: 25,
+                        qrbox: (w, h) => {
+                            const size = Math.floor(Math.min(w, h) * 0.90);
+                            return { width: size, height: size };
+                        }
+                    },
+                    async (decodedText) => {
+                        try {
+                            offlinePayload = null;
+                            activeSessionId = null;
+                            activeToken = null;
+
+                            if (decodedText.startsWith("{")) {
+                                offlinePayload = JSON.parse(decodedText);
+                                activeSessionId = offlinePayload.s;
+                                courseBadge.innerText = `محاضرة أوفلاين: ${offlinePayload.cn || ''}`;
+                            } else if (decodedText.includes("session=")) {
+                                const parsed = new URL(decodedText);
+                                const sParam = parsed.searchParams.get("session") || "";
+                                const tParam = parsed.searchParams.get("token") || "";
+                                const isOffline = parsed.searchParams.get("offline") === "1" || tParam.startsWith("OFF_") || sParam.startsWith("off_");
+
+if (isOffline) {
+                                    activeSessionId = sParam;
+                                    activeToken = tParam;
+                                    const cName = parsed.searchParams.get("cname") || parsed.searchParams.get("course") || "جلسة أوفلاين";
+                                    const sType = parsed.searchParams.get("type") || "lecture";
+                                    const sGroup = decodeURIComponent(parsed.searchParams.get("group") || "");
+                                    offlinePayload = {
+                                        s: activeSessionId,
+                                        c: parsed.searchParams.get("course") || "MUC_COURSE",
+                                        cn: decodeURIComponent(cName),
+                                        l: Number(parsed.searchParams.get("lec") || 1),
+                                        st: sType,
+                                        g: sGroup,
+                                        t: Math.floor(Date.now() / 10000),
+                                        h: activeToken,
+                                        ts: Number(parsed.searchParams.get("ts") || Date.now())
+                                    };
+                                    const badgeType = sType === "lab" ? "معمل أوفلاين" : (sType === "section" ? `سكشن أوفلاين (${sGroup || ''})` : "محاضرة أوفلاين");
+                                    courseBadge.innerText = `${badgeType} (Offline Mode)`;
+                                } else {
+                                    activeSessionId = sParam;
+                                    activeToken = tParam;
+                                    window.lastScannedLecNo = Number(parsed.searchParams.get("lec") || 1);
+                                    window.lastScannedCourseName = decodeURIComponent(parsed.searchParams.get("cname") || "Live Lecture");
+                                    courseBadge.innerText = "Live Online Session";
+                                }
+                            } else {
+                                throw new Error("INVALID_QR");
+                            }
+
+                            document.getElementById("camera-tools")?.classList.add("d-none");
+                            if (html5QrScanner) {
+                                try { await html5QrScanner.stop(); } catch(e) {}
+                            }
+                            qrBox.classList.add("d-none");
+                            btnTriggerCam.classList.remove("d-none");
+
+                            await processInstantQrCheckIn();
+                        } catch (e) {
+                            if (e && e.message === "INVALID_QR") {
+                                await showCustomAlert("Invalid QR Code", "Please point your camera directly at the screen's QR code.");
+                            }
+                        }
+                    },
+                    () => {}
+                );
+
+                setTimeout(() => {
+                    try {
+                        if (qrBox.classList.contains("d-none")) return;
+                        const videoElem = document.querySelector("#qr-reader video");
+                        if (!videoElem) return;
+                        const qrContainer = document.getElementById("qr-reader");
+                        const stream = videoElem ? videoElem.srcObject : null;
+                        const track = (stream && stream.getVideoTracks) ? stream.getVideoTracks()[0] : null;
+                        const cameraTools = document.getElementById("camera-tools");
+                        const zoomRange = document.getElementById("zoom-range");
+                        const zoomVal = document.getElementById("zoom-val");
+                        const btnTorch = document.getElementById("btn-torch");
+
+                        if (cameraTools) cameraTools.classList.remove("d-none");
+                        let currentZoom = 1;
+
+                        const applyZoom = async (val) => {
+                            currentZoom = Math.min(Math.max(val, 1), 10);
+                            if (zoomRange) zoomRange.value = currentZoom;
+                            if (zoomVal) zoomVal.innerText = `${currentZoom.toFixed(1)}x`;
+                            if (videoElem) {
+                                videoElem.style.transform = `scale(${currentZoom})`;
+                                videoElem.style.transformOrigin = "center center";
+                            }
+                            if (track && track.getCapabilities) {
+                                const caps = track.getCapabilities();
+                                if (caps.zoom) {
+                                    try { await track.applyConstraints({ advanced: [{ zoom: Math.min(currentZoom, caps.zoom.max || 10) }] }); } catch (e) {}
+                                }
+                            }
+                        };
+
+                        if (zoomRange) zoomRange.oninput = (e) => applyZoom(parseFloat(e.target.value));
+                        if (qrContainer) {
+                            let initialDist = null;
+                            qrContainer.addEventListener("touchstart", (e) => {
+                                if (e.touches.length === 2) initialDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
+                            }, { passive: true });
+                            qrContainer.addEventListener("touchmove", (e) => {
+                                if (e.touches.length === 2 && initialDist) {
+                                    const currentDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
+                                    applyZoom(currentZoom + (currentDist - initialDist) / 120);
+                                    initialDist = currentDist;
+                                }
+                            }, { passive: true });
+                            qrContainer.addEventListener("touchend", () => { initialDist = null; });
+                        }
+                        if (track && track.getCapabilities && track.getCapabilities().torch && btnTorch) {
+                            btnTorch.classList.remove("d-none");
+                            let torchOn = false;
+                            btnTorch.onclick = async () => {
+                                torchOn = !torchOn;
+                                try {
+                                    await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                                    btnTorch.style.background = torchOn ? "#F59E0B" : "#334155";
+                                    btnTorch.style.color = torchOn ? "#000" : "#F59E0B";
+                                } catch (e) {}
+                            };
+                        }
+                    } catch (err) {}
+                }, 400);
+} catch (err) {
+    btnTriggerCam.classList.remove("d-none");
+    qrBox.classList.add("d-none");
+    document.getElementById("camera-tools")?.classList.add("d-none");
+    welcomeBar.classList.remove("d-none");
+    footerCreditsBar?.classList.remove("d-none");
+
+    const errStr = String(err?.message || err?.name || "");
+    if (errStr.includes("overlay") || errStr.includes("bubble") || errStr.includes("NotAllowedError")) {
+        await showCustomAlert(
+            "حظر إذن الكاميرا",
+            "نظام الحماية في هاتفك يمنع إظهار إذن الكاميرا لوجود تطبيق عائم.\n\nأغلق فقاعات ماسنجر أو أيقونات الشاشة العائمة، ثم اضغط على زر المسح مجدداً.",
+            true
+        );
+    } else {
+        await showCustomAlert("تعذر تشغيل الكاميرا", "يرجى التأكد من السماح بصلاحية الكاميرا للموقع من إعدادات المتصفح أو استخدام خيار كود الـ PIN.", true);
+    }
+}
+        }
+
+function showResult(isSuccess, title, msg, canRetry = !isSuccess) {
+            welcomeBar.classList.add("d-none");
+            footerCreditsBar?.classList.add("d-none");
+            document.getElementById("receipt-box")?.classList.add("d-none");
+            document.getElementById("camera-tools")?.classList.add("d-none");
+            qrBox.classList.add("d-none");
+            scannerStep.classList.add("d-none");
+            inputStep.classList.add("d-none");
+            resultStep.classList.remove("d-none");
+            document.getElementById("btn-retry").classList.toggle("d-none", !canRetry);
+            document.getElementById("btn-errors-guide-result")?.classList.toggle("d-none", isSuccess);
+
+            const icon = document.getElementById("status-icon");
+            icon.className = "icon-circle";
+            void icon.offsetWidth;
+            icon.className = "icon-circle " + (isSuccess ? "icon-success" : "icon-danger");
+
+            // رسم الـ SVG المتحرك للصح أو الغلط
+            if (isSuccess) {
+                icon.innerHTML = `
+                    <svg viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle class="muc-svg-ring" cx="44" cy="44" r="40" stroke="#10B981" stroke-width="4.5" stroke-linecap="round"/>
+                        <path class="muc-svg-check" d="M27 45.5L38.5 57L62 33" stroke="#059669" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                `;
+            } else {
+                icon.innerHTML = `
+                    <svg viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle class="muc-svg-ring" cx="44" cy="44" r="40" stroke="#EF4444" stroke-width="4.5" stroke-linecap="round"/>
+                        <path class="muc-svg-cross-1" d="M31 31L57 57" stroke="#DC2626" stroke-width="6" stroke-linecap="round"/>
+                        <path class="muc-svg-cross-2" d="M57 31L31 57" stroke="#DC2626" stroke-width="6" stroke-linecap="round"/>
+                    </svg>
+                `;
+            }
+
+            playFeedbackSound(isSuccess);
+
+const stTitleEl = document.getElementById("status-title");
+            stTitleEl.dir = /[\u0600-\u06FF]/.test(String(title)) ? "rtl" : "ltr";
+            stTitleEl.innerText = title;
+            setSmartBiDiText(document.getElementById("status-msg"), msg);
+        }
+
+        document.getElementById("btn-retry").addEventListener("click", async () => {
+            resultStep.classList.add("d-none");
+            offlinePayload = null;
+            activeSessionId = null;
+            activeToken = null;
+            welcomeBar.classList.remove("d-none");
+            footerCreditsBar?.classList.remove("d-none");
+            scannerStep.classList.remove("d-none");
+            btnTriggerCam.classList.remove("d-none");
+            qrBox.classList.add("d-none");
+            document.getElementById("camera-tools")?.classList.add("d-none");
+            document.getElementById("btn-torch")?.classList.add("d-none");
+        });
+        async function showSyncErrorIfAny() {
+            const modal = document.getElementById("custom-app-modal");
+            if (!modal.classList.contains("d-none")) return;
+            const msg = localStorage.getItem("muc_sync_error");
+            if (!msg) return;
+            localStorage.removeItem("muc_sync_error");
+            await showCustomAlert("Attendance Not Registered", msg);
+        }
+
+        function refreshPendingBanner() {
+            const n = getPendingCount();
+            document.getElementById("pending-count").innerText = n;
+            document.getElementById("pending-banner").classList.toggle("d-none", n === 0);
+        }
+
+// عرض نفس شاشة الإيصال الخضراء والصوت لطالب الأوفلاين فور رفع وتأكيد حضوره على السيرفر
+        function showSyncedAttendanceConfirmation(receipts) {
+            if (!Array.isArray(receipts) || receipts.length === 0) return;
+            // عدم مقاطعة الكاميرا إذا كانت مفتوحة للمسح في تلك اللحظة
+            if (qrBox && !qrBox.classList.contains("d-none")) return;
+
+            const lastRec = receipts[receipts.length - 1];
+            const typeName = lastRec.sessionType === "lab" ? "Lab" : (lastRec.sessionType === "section" ? "Section" : "Lecture");
+            const extraCount = receipts.length > 1 ? ` (+${receipts.length - 1} more)` : "";
+
+            if (lastRec.studentName) {
+                saveStudentIdPermanently(lastRec.studentId, lastRec.studentName);
+                if (welcomeNameEl) welcomeNameEl.innerText = lastRec.studentName;
+            }
+
+            showResult(true, "Attendance Confirmed Successfully!", "Your attendance has been recorded on the live classroom screen.");
+            document.getElementById("rcpt-name").innerText = lastRec.studentName || getSavedStudentName(lastRec.studentId) || "Student";
+            document.getElementById("rcpt-id").innerText = lastRec.studentId;
+            document.getElementById("rcpt-course").innerText = String(lastRec.courseName || "").toLowerCase().includes("praxis") ? "Praxis Programming" : (lastRec.courseName || "Course");
+            document.getElementById("rcpt-lecture").innerText = `${typeName} #${lastRec.lectureNumber || 1}${extraCount}`;
+            document.getElementById("rcpt-date").innerText = lastRec.date || new Date().toLocaleDateString("en-US");
+            document.getElementById("rcpt-time").innerText = lastRec.time || new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+            document.getElementById("rcpt-status").innerText = "Present ✔";
+            document.getElementById("receipt-box").classList.remove("d-none");
+        }
+
+        window.addEventListener("muc:offline-synced", (e) => {
+            refreshPendingBanner();
+            if (e && e.detail) {
+                showSyncedAttendanceConfirmation(e.detail);
+            }
+        });
+
+        async function runSync(manual) {
+            const btn = document.getElementById("btn-sync-now");
+            const txt = document.getElementById("btn-sync-text");
+            const fb = document.getElementById("sync-feedback");
+
+            if (!navigator.onLine) {
+                if (manual && fb) {
+                    fb.style.color = "#B91C1C";
+                    fb.innerText = "⚠️ No internet connection. Please enable Wi-Fi or Mobile Data.";
+                }
+                return;
+            }
+
+            if (manual && btn) {
+                btn.disabled = true;
+                txt.innerText = "Connecting to server...";
+                if (fb) fb.innerText = "";
+            }
+
+            const uploadedCount = await syncPendingAttendance();
+            refreshPendingBanner();
+            const remaining = getPendingCount();
+
+            if (manual && btn) {
+                btn.disabled = false;
+                txt.innerText = "Sync Attendance Now";
+
+                if (remaining === 0 && uploadedCount > 0) {
+                    fb.style.color = "#15803D";
+                    fb.innerText = "✅ Attendance uploaded and confirmed on server successfully!";
+                } else if (remaining > 0) {
+                    fb.style.color = "#B45309";
+                    // 👈 الرسالة الإنجليزية الواضحة عندما يكون الدكتور لم يرفع المحاضرة بعد
+                    fb.innerText = "⏳ Saved on your phone. Waiting for instructor to upload offline lecture to server...";
+                }
+            }
+        }
+
+        document.getElementById("btn-sync-now").addEventListener("click", () => runSync(true));
+/*
+document.getElementById("btn-clear-pending")?.addEventListener("click", () => {
+    localStorage.removeItem("muc_pending_records");
+    refreshPendingBanner();
+    document.getElementById("sync-feedback").innerText = "";
+});
+*/
+        window.addEventListener("online", () => runSync(false));
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") runSync(false);
+        });
+
+document.getElementById("btn-enter-pin")?.addEventListener("click", async () => {
+            if (html5QrScanner) {
+                try { await html5QrScanner.stop(); await html5QrScanner.clear(); } catch(e) {}
+            }
+            qrBox.classList.add("d-none");
+            document.getElementById("camera-tools")?.classList.add("d-none");
+            btnTriggerCam.classList.remove("d-none");
+
+            const studentIdVal = getSavedStudentId() || inputId.value.trim();
+            if (!studentIdVal || studentIdVal.length < 7) {
+                welcomeBar.classList.add("d-none");
+                scannerStep.classList.add("d-none");
+                inputStep.classList.remove("d-none");
+                return;
+            }
+
+            const enteredPin = await showCustomPrompt("Lecture PIN Code", "أدخل كود المحاضرة المكون من 6 أرقام الظاهر على الشاشة:", "");
+            const modalInput = document.getElementById("modal-app-input");
+            if (modalInput) modalInput.value = "";
+            if (!enteredPin) return;
+
+            if (!/^\d{6}$/.test(enteredPin)) {
+                await showCustomAlert("Invalid PIN", "يرجى إدخال كود صحيح مكون من 6 أرقام فقط.");
+                return;
+            }
+
+            // 1. فحص البصمة الرياضية للكود أولاً لمنع فحص القيد على أرقام عشوائية
+            if (!isValidPinChecksum(enteredPin)) {
+                await showCustomAlert("Invalid PIN", `❌ الكود الرقمي (${enteredPin}) غير صحيح أو منتهي الصلاحية!\n\nيرجى كتابة الكود الجديد الظاهر على شاشة المدرج.`);
+                return;
+            }
+
+            const btnPin = document.getElementById("btn-enter-pin");
+            const stdName = getSavedStudentName(studentIdVal) || "طالب";
+
+            const decodedPin = decodePinMetadata(enteredPin);
+            const isOfflineModePin = decodedPin.isOfflineModePin;
+            const extractedLecNum = decodedPin.lectureNumber;
+            const extractedCourseId = decodedPin.courseId;
+            const extractedCourseName = decodedPin.courseName;
+
+let pinCheck = null;
+
+            try {
+                btnPin.disabled = true;
+                btnPin.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Verifying Code...`;
+
+                if (!isOfflineModePin && !navigator.onLine) {
+                    throw new Error("🌐 هذه المحاضرة أونلاين (مباشرة) وتتطلب اتصالاً بالإنترنت لتسجيل حضورك فوراً على شاشة المدرج!\n\nيرجى فتح بيانات الهاتف (Mobile Data) أو الـ Wi-Fi والمحاولة مرة أخرى.");
+                }
+
+// 1. فحص السيرفر أولاً مع إعادة محاولة تلقائية عند ضعف الشبكة في المدرج (موحد مع الـ QR)
+                if (navigator.onLine) {
+                    const attemptOnlinePinCheckIn = async () => {
+                        pinCheck = await verifyPinOnServerFast(enteredPin);
+
+                        if (pinCheck.status === "EXPIRED" || pinCheck.status === "DELETED") {
+                            throw new Error(`⏰ انتهت صلاحية الكود الرقمي (${enteredPin}) لأن الرمز تجدد أو أُغلقت المحاضرة!\n\nيرجى كتابة الكود الجديد الظاهر أمامك على الشاشة الآن.`);
+                        }
+
+                        if (pinCheck.status === "VALID" && pinCheck.sessionId) {
+                            const sData = pinCheck.sessionData || {};
+                            const actualCourseId = String(sData.courseId || "").toLowerCase();
+                            const actualCourseName = sData.courseName || "هذا المقرر";
+                            const enrolledLocal = JSON.parse(localStorage.getItem("muc_student_courses") || "[]").map(c => String(c).toLowerCase().trim());
+
+                            if (enrolledLocal.length > 0 && actualCourseId && actualCourseId !== "muc_course") {
+                                const isPraxisCourse = actualCourseId.includes("praxis") || actualCourseName.toLowerCase().includes("praxis");
+                                const isEnrolledActual = enrolledLocal.includes(actualCourseId) || 
+                                                         (isPraxisCourse && enrolledLocal.some(c => c.includes("praxis") || c.includes("cse212")));
+                                if (!isEnrolledActual) {
+                                    throw new Error(`NOT_ENROLLED:${stdName}:${actualCourseName}`);
+                                }
+                            }
+
+                            const studentSections = JSON.parse(localStorage.getItem("muc_student_sections") || "{}");
+                            const studentGeneralGroup = localStorage.getItem("muc_student_group") || "";
+                            if (typeof verifyStudentSectionAndTA === "function") {
+                                verifyStudentSectionAndTA({ name: stdName, studentId: studentIdVal, sections: studentSections, group: studentGeneralGroup }, sData);
+                            }
+
+                            return await recordStudentAttendance(
+                                pinCheck.sessionId,
+                                "PIN_VERIFIED",
+                                studentIdVal,
+                                deviceId,
+                                sData
+                            );
+                        }
+
+                        if (!isOfflineModePin && pinCheck.status === "NOT_FOUND") {
+                            throw new Error(`❌ الكود الرقمي (${enteredPin}) غير صحيح أو لم يتم تفعيله بعد على الشاشة!\n\nInvalid PIN code!`);
+                        }
+                        return null;
+                    };
+
+                    try {
+                        let res = null;
+                        try {
+                            res = await attemptOnlinePinCheckIn();
+                        } catch (firstErr) {
+                            const fm = String(firstErr?.message || "");
+                            if (fm === "NETWORK_TIMEOUT" || fm.includes("Failed to fetch") || fm.includes("network-request-failed")) {
+                                // محاولة ثانية تلقائية عند بطء الشبكة في المدرج
+                                res = await attemptOnlinePinCheckIn();
+                            } else {
+                                throw firstErr;
+                            }
+                        }
+
+                        if (res) {
+                            const typeName = res.sessionType === "lab" ? "Lab" : (res.sessionType === "section" ? "Section" : "Lecture");
+                            const lecNum = res.lectureNumber || pinCheck.pinMeta?.lectureNumber || extractedLecNum;
+
+                            refreshPendingBanner();
+                            showResult(true, "Attendance Confirmed!", "Checked in and registered on server successfully via PIN code.");
+                            document.getElementById("rcpt-name").innerText = res.studentName;
+                            document.getElementById("rcpt-id").innerText = res.studentId;
+                            document.getElementById("rcpt-course").innerText = res.courseName;
+                            document.getElementById("rcpt-lecture").innerText = `${typeName} #${lecNum}`;
+                            document.getElementById("rcpt-date").innerText = res.date;
+                            document.getElementById("rcpt-time").innerText = res.time;
+                            document.getElementById("rcpt-status").innerText = res.status === "Present" ? "Present ✔" : "Late";
+                            document.getElementById("receipt-box").classList.remove("d-none");
+                            return;
+                        }
+                    } catch (netErr) {
+                        const msg = String(netErr?.message || "");
+                        if (msg.startsWith("NOT_ENROLLED:") || msg.startsWith("WRONG_SECTION:")) throw netErr;
+                        if (!isOfflineModePin && (msg === "NETWORK_TIMEOUT" || msg.includes("Failed to fetch") || msg.includes("network-request-failed"))) {
+                            showResult(false, "Weak Network Signal", "⚠️ إشارة الإنترنت في المدرج ضعيفة جداً حالياً. يرجى الضغط على Try Again للمحاولة مرة أخرى.");
+                            return;
+                        }
+                        if (!isOfflineModePin) throw netErr;
+                    }
+                }
+
+                // 2. وضع الأوفلاين (يصل هنا فقط إذا كان الكود مخصصاً للأوفلاين)
+                if (!isOfflineModePin) {
+                    throw new Error(`❌ الكود الرقمي (${enteredPin}) غير صحيح أو انتهت صلاحيته!`);
+                }
+
+                // فحص القيد في المادة الأوفلاين
+                const enrolledOffline = JSON.parse(localStorage.getItem("muc_student_courses") || "[]").map(c => String(c).toLowerCase().trim());
+                if (enrolledOffline.length > 0) {
+                    const targetCidLower = String(extractedCourseId || "").toLowerCase().trim();
+                    const isPraxisTarget = targetCidLower.includes("praxis") || String(extractedCourseName).toLowerCase().includes("praxis");
+                    const isLocallyEnrolled = (targetCidLower && targetCidLower !== "muc_course" && enrolledOffline.includes(targetCidLower)) ||
+                                              enrolledOffline.some(c => getCoursePinIndex(c) === decodedPin.courseIdx) ||
+                                              (isPraxisTarget && enrolledOffline.some(c => c.includes("praxis") || c.includes("cse212")));
+
+                    if (!isLocallyEnrolled) {
+                        throw new Error(`NOT_ENROLLED:${stdName}:${extractedCourseName}`);
+                    }
+                }
+
+// 1. استخراج نوع الجلسة الفعلي (الافتراضي دائماً Lecture ما لم تحدد الجلسة غير ذلك)
+                const sessData = (pinCheck && pinCheck.sessionData) ? pinCheck.sessionData : {};
+                const sType = sessData.sessionType === "section" ? "section" : (sessData.sessionType === "lab" ? "lab" : "lecture");
+                const sGroup = sessData.group || "";
+
+                // 2. فحص السكشن فقط لو كانت الجلسة فعلياً سكشن أو معمل لمعيد وبها مجموعة محددة
+                if (sType === "section" || sType === "lab") {
+                    const studentSections = JSON.parse(localStorage.getItem("muc_student_sections") || "{}");
+                    const studentGeneralGroup = localStorage.getItem("muc_student_group") || "";
+                    let myCourseGroup = "";
+                    const targetCidLower = String(extractedCourseId || "").toLowerCase().trim();
+                    for (const [k, v] of Object.entries(studentSections)) {
+                        if (String(k).toLowerCase().trim() === targetCidLower || targetCidLower.includes(String(k).toLowerCase().trim())) {
+                            myCourseGroup = typeof v === "string" ? v : (v?.group || v?.groupName || v?.section || "");
+                            break;
+                        }
+                    }
+                    if (!myCourseGroup) myCourseGroup = studentGeneralGroup;
+
+                    if (sGroup && myCourseGroup && typeof doSectionGroupsMatch === "function") {
+                        if (!doSectionGroupsMatch(myCourseGroup, sGroup)) {
+                            throw new Error(`WRONG_SECTION:${stdName}:${myCourseGroup}:${sGroup}:${sessData.doctorName || ""}`);
+                        }
+                    }
+                }
+
+                // 3. حفظ السجل الأوفلاين بنوع الجلسة الدقيق
+                await queueOfflineAttendance({
+                    studentId: studentIdVal,
+                    studentName: stdName,
+                    sessionId: (pinCheck && pinCheck.sessionId) ? pinCheck.sessionId : `pin_${enteredPin}`,
+                    courseId: extractedCourseId,
+                    courseName: extractedCourseName,
+                    lectureNumber: extractedLecNum,
+                    sessionType: sType,
+                    group: sGroup,
+                    timeSlot: 0,
+                    hash: "",
+                    pin: enteredPin
+                });
+
+                refreshPendingBanner();
+                showResult(true, "Saved Offline!", "PIN verified and saved on your phone. It will sync automatically once the lecture is uploaded.");
+                document.getElementById("rcpt-name").innerText = stdName;
+                document.getElementById("rcpt-id").innerText = studentIdVal;
+                document.getElementById("rcpt-course").innerText = String(extractedCourseName || "").toLowerCase().includes("praxis") ? "Praxis Programming" : extractedCourseName;
+
+                // 4. عرض اسم الجلسة ورقمها فقط بدون أي أقواس أو زوائد (مثل: Lecture #6 أو Section #4)
+                const offDisplayType = sType === "lab" ? "Lab" : (sType === "section" ? "Section" : "Lecture");
+                document.getElementById("rcpt-lecture").innerText = `${offDisplayType} #${extractedLecNum}`;
+                document.getElementById("rcpt-date").innerText = new Date().toLocaleDateString("en-US");
+                document.getElementById("rcpt-time").innerText = new Date().toLocaleTimeString("en-US");
+                document.getElementById("rcpt-status").innerText = "Saved Offline ⏳ (Pending Sync)";
+                document.getElementById("receipt-box").classList.remove("d-none");
+            } catch (err) {
+                showResult(false, "Check-in Failed", friendlyError(err) || "Failed to verify PIN code.");
+            } finally {
+                btnPin.disabled = false;
+                btnPin.innerHTML = `<i class="fa-solid fa-keyboard"></i> <span>Enter 6-Digit PIN</span>`;
+            }
+        });
+        setInterval(() => { refreshPendingBanner(); showSyncErrorIfAny(); }, 3000);
+        refreshPendingBanner();
+        runSync(false);
+        // ========================================================
+        // 📚 محرك استعراض سجل المقررات والحضور للطالب (My Attendance History)
+        // ========================================================
+const KNOWN_COURSES_DISPLAY = {
+            "cse211": "Software Development 2 (CSE211)",
+            "cse216": "Web Design and Database (CSE216)",
+            "user_centered": "User Centered Design",
+            "cse_modern_workshop": "Modern Workshop",
+            "cse122": "Logic Design (CSE122)",
+            "cse111": "Discrete Mathematics (CSE111)",
+            "phm112": "Mathematics for Engineers and Scientists 2 (PHM112)",
+            "praxis_programming": "Praxis Programming"
+        };
+
+        async function openStudentHistoryModal() {
+            const sid = getSavedStudentId() || inputId.value.trim();
+            const sname = getSavedStudentName(sid) || "Student";
+            const modal = document.getElementById("modal-student-history");
+            const briefEl = document.getElementById("history-student-brief");
+            const selectEl = document.getElementById("history-course-select");
+
+            briefEl.innerText = `${sname} — ${sid}`;
+            modal.classList.remove("d-none");
+
+            // جلب المقررات المقيد بها الطالب (محلياً وسحابياً)
+            let enrolled = [];
+            try {
+                enrolled = JSON.parse(localStorage.getItem("muc_student_courses") || "[]");
+            } catch (_) {}
+
+            if (navigator.onLine && enrolled.length === 0) {
+                try {
+                    const { db } = await import("./firebase.js");
+                    const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+                    const stdDoc = await getDoc(doc(db, "students", sid));
+                    if (stdDoc.exists()) {
+                        enrolled = stdDoc.data()?.enrolledCourses || [];
+                        localStorage.setItem("muc_student_courses", JSON.stringify(enrolled));
+                    }
+                } catch (_) {}
+            }
+
+            if (enrolled.length === 0) {
+                enrolled = Object.keys(KNOWN_COURSES_DISPLAY);
+            }
+
+            // ملء قائمة المقررات بدون تكرار
+            selectEl.innerHTML = `<option value="">-- Choose Course (${enrolled.length} Enrolled) --</option>`;
+            const cachedMap = JSON.parse(localStorage.getItem("muc_course_names_map") || "{}");
+
+            enrolled.forEach(cid => {
+                const opt = document.createElement("option");
+                opt.value = cid;
+                opt.innerText = cachedMap[cid] || KNOWN_COURSES_DISPLAY[cid] || cid.toUpperCase().replace(/_/g, " ");
+                selectEl.appendChild(opt);
+            });
+
+            // اختيار أول مادة تلقائياً وعرض بياناتها
+            if (enrolled.length > 0) {
+                selectEl.value = enrolled[0];
+                renderCourseAttendanceLog(sid, enrolled[0]);
+            }
+        }
+
+        async function renderCourseAttendanceLog(studentId, courseId) {
+            const listEl = document.getElementById("history-sessions-list");
+            const loaderEl = document.getElementById("history-loading-spinner");
+            const summaryBox = document.getElementById("history-summary-box");
+            const statAttended = document.getElementById("history-stat-attended");
+            const statMissed = document.getElementById("history-stat-missed");
+            const statRate = document.getElementById("history-stat-rate");
+
+            loaderEl.classList.remove("d-none");
+            listEl.classList.add("d-none");
+            summaryBox.classList.add("d-none");
+            listEl.innerHTML = "";
+
+            let allSessions = [];
+            let myRecords = [];
+
+            // 1. جلب السجلات المعلقة أوفلاين في هاتف الطالب أولاً
+            const localQueue = JSON.parse(localStorage.getItem("muc_pending_records") || "[]");
+            const localAttendedHistory = JSON.parse(localStorage.getItem(`muc_attended_history_${studentId}`) || "{}");
+
+            // 2. إذا كان متصلاً، يجلب الجلسات الرسمية وسجلات الطالب من السيرفر
+            if (navigator.onLine) {
+                try {
+                    const { db } = await import("./firebase.js");
+                    const { collection, query, where, getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+
+                    const [sessSnap, recSnap] = await Promise.all([
+                        getDocs(query(collection(db, "attendance_sessions"), where("courseId", "==", courseId))),
+                        getDocs(query(collection(db, "attendance_records"), where("studentId", "==", studentId)))
+                    ]);
+
+                    allSessions = sessSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    myRecords = recSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                } catch (e) {
+                    console.warn("History cloud fetch fallback:", e);
+                }
+            }
+
+            // ترتيب الجلسات من الأحدث للأقدم
+            allSessions.sort((a, b) => ((b.startTime?.seconds || 0) - (a.startTime?.seconds || 0)));
+
+            // إذا تعذر جلب جلسات السيرفر، نعرض سجلات الطالب المحلية
+            if (allSessions.length === 0) {
+                const myCourseQueue = localQueue.filter(q => String(q.courseId).toLowerCase() === String(courseId).toLowerCase());
+                if (myCourseQueue.length > 0) {
+                    allSessions = myCourseQueue.map(q => ({
+                        id: q.sessionId,
+                        lectureNumber: q.lectureNumber || 1,
+                        sessionType: q.sessionType || "lecture",
+                        group: q.group || "",
+                        startedAtDate: q.startedAtDate || new Date(q.scannedAt || Date.now()).toLocaleDateString("en-CA"),
+                        isLocalPending: true
+                    }));
+                }
+            }
+
+            let attendedCount = 0;
+            let missedCount = 0;
+
+            const fragment = document.createDocumentFragment();
+
+            if (allSessions.length === 0) {
+                listEl.innerHTML = `
+                    <div style="text-align:center; padding:1.5rem 0.5rem; color:#94A3B8;">
+                        <i class="fa-solid fa-calendar-xmark" style="font-size:2rem; opacity:0.4; margin-bottom:6px;"></i>
+                        <p style="font-size:0.85rem; font-weight:700;">No attendance sessions found for this course yet.</p>
+                    </div>
+                `;
+            } else {
+                allSessions.forEach(sess => {
+                    const sessLecNo = Number(sess.lectureNumber || 1);
+                    const isSecOrLab = sess.sessionType === "section" || sess.sessionType === "lab";
+                    const typeLabel = sess.sessionType === "lab" ? "Lab" : (isSecOrLab ? "Section" : "Lecture");
+                    const grpLabel = sess.group ? ` (${sess.group})` : "";
+                    const dateStr = sess.startedAtDate || "-";
+
+                    // البحث عن حضور الطالب في هذه الجلسة
+                    const record = myRecords.find(r => r.sessionId === sess.id || (String(r.courseId).toLowerCase() === String(courseId).toLowerCase() && Number(r.lectureNumber) === sessLecNo));
+                    const isPending = localQueue.some(q => q.sessionId === sess.id || (String(q.courseId).toLowerCase() === String(courseId).toLowerCase() && Number(q.lectureNumber) === sessLecNo));
+                    const localAttendedKey = `${String(courseId).toLowerCase()}_L${sessLecNo}`;
+                    const isLocallyRecorded = Boolean(localAttendedHistory[localAttendedKey]);
+
+                    let statusBadge = "";
+                    let isAttended = false;
+
+                    if (isPending) {
+                        isAttended = true;
+                        statusBadge = `<span style="background:#FEF3C7; color:#B45309; border:1px solid #FDE68A; padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-clock"></i> Pending Sync ⏳</span>`;
+                    } else if (record) {
+                        isAttended = true;
+                        const isOffMethod = record.method === "OFFLINE_QR_SYNC" || String(record.method || "").includes("OFFLINE");
+                        if (isOffMethod) {
+                            statusBadge = `<span style="background:#E0F2FE; color:#0369A1; border:1px solid #BAE6FD; padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-wifi-slash"></i> Attended (Offline) 📴</span>`;
+                        } else {
+                            statusBadge = `<span style="background:#DCFCE7; color:#15803D; border:1px solid #BBF7D0; padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-circle-check"></i> Attended (Online) 🌐</span>`;
+                        }
+                    } else if (isLocallyRecorded) {
+                        isAttended = true;
+                        statusBadge = `<span style="background:#DCFCE7; color:#15803D; border:1px solid #BBF7D0; padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-circle-check"></i> Present ✔</span>`;
+                    } else {
+                        statusBadge = `<span style="background:#FEE2E2; color:#DC2626; border:1px solid #FECACA; padding:2px 8px; border-radius:6px; font-size:0.7rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-circle-xmark"></i> Missed ❌</span>`;
+                    }
+
+                    if (isAttended) attendedCount++;
+                    else missedCount++;
+
+                    const itemCard = document.createElement("div");
+                    itemCard.style.cssText = "background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;";
+                    itemCard.innerHTML = `
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <div style="width:34px; height:34px; border-radius:8px; background:${isSecOrLab ? '#EFF6FF' : '#FEF3C7'}; color:${isSecOrLab ? '#1D4ED8' : '#B45309'}; display:flex; align-items:center; justify-content:center; font-size:0.95rem;">
+                                <i class="fa-solid ${isSecOrLab ? 'fa-chalkboard-user' : 'fa-chalkboard'}"></i>
+                            </div>
+                            <div>
+                                <strong style="font-size:0.86rem; color:#0F172A; display:block;">${typeLabel} #${sessLecNo}${grpLabel}</strong>
+                                <span style="font-size:0.73rem; color:#64748B; font-weight:600;"><i class="fa-regular fa-calendar"></i> ${dateStr}</span>
+                            </div>
+                        </div>
+                        <div>${statusBadge}</div>
+                    `;
+                    fragment.appendChild(itemCard);
+                });
+                listEl.appendChild(fragment);
+            }
+
+            // تحديث كروت الإحصائيات في الأعلى
+            const totalSessions = attendedCount + missedCount;
+            const rateVal = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 100) : 100;
+
+            statAttended.innerText = attendedCount;
+            statMissed.innerText = missedCount;
+            statRate.innerText = `${rateVal}%`;
+
+            loaderEl.classList.add("d-none");
+            summaryBox.classList.remove("d-none");
+            listEl.classList.remove("d-none");
+        }
+
+        // ربط أزرار الفتح والإغلاق وتغيير المادة
+        document.getElementById("btn-open-student-history")?.addEventListener("click", openStudentHistoryModal);
+        document.getElementById("btn-close-history-modal")?.addEventListener("click", () => {
+            document.getElementById("modal-student-history").classList.add("d-none");
+        });
+        document.getElementById("history-course-select")?.addEventListener("change", (e) => {
+            const sid = getSavedStudentId() || inputId.value.trim();
+            if (e.target.value) renderCourseAttendanceLog(sid, e.target.value);
+        });
+        document.getElementById("btn-done-result")?.addEventListener("click", () => {
+    resultStep.classList.add("d-none");
+    welcomeBar.classList.remove("d-none");
+    footerCreditsBar?.classList.remove("d-none");
+    scannerStep.classList.remove("d-none");
+    refreshPendingBanner();
+});
+    </script>
+<!-- الشريط الثابت لحقوق التصميم والتطوير بتأثير مضيء (Glowing Developer Signature) -->
+<div id="app-footer-credits" style="position: fixed; bottom: 0; left: 0; right: 0; text-align: center; padding: 0.42rem 0.75rem; font-size: 0.78rem; font-weight: 700; background: rgba(15, 2, 5, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid rgba(197, 155, 39, 0.35); z-index: 9999; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4);">
+    
+    <!-- النص العربي -->
+    <div class="footer-ar" style="display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; color: #F1F5F9;">
+        <span class="footer-code-icon">&lt;/&gt;</span>
+        <span>تم تصميم وتطوير البرنامج بواسطة</span>
+        <span class="dev-glow-badge" dir="ltr">Eng: Ahmed M Hosny</span>
+        <span style="color: #CBD5E1;">— جامعة مايو بالقاهرة</span>
+        <span class="footer-code-icon">&lt;/&gt;</span>
+    </div>
+
+    <!-- النص الإنجليزي -->
+    <div class="footer-en" style="display: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; color: #F1F5F9;">
+        <span class="footer-code-icon">&lt;/&gt;</span>
+        <span>Designed &amp; Developed by</span>
+        <span class="dev-glow-badge">Eng: Ahmed M Hosny</span>
+        <span style="color: #CBD5E1;">— May University in Cairo</span>
+        <span class="footer-code-icon">&lt;/&gt;</span>
+    </div>
+
+</div>
+
+<!-- تنسيقات الإضاءة والتوهج والتبديل التلقائي حسب لغة الصفحة -->
+<style>
+    @keyframes devNameShimmer {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+
+    @keyframes devGlowPulse {
+        0%, 100% {
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.45), inset 0 0 6px rgba(253, 224, 71, 0.2);
+            border-color: rgba(253, 224, 71, 0.65);
+        }
+        50% {
+            box-shadow: 0 0 16px rgba(253, 224, 71, 0.85), 0 0 28px rgba(245, 158, 11, 0.45), inset 0 0 10px rgba(253, 224, 71, 0.35);
+            border-color: #FDE047;
+        }
+    }
+
+    .dev-glow-badge {
+        display: inline-block;
+        padding: 1px 10px;
+        border-radius: 50px;
+        background: rgba(122, 12, 22, 0.65);
+        border: 1px solid rgba(253, 224, 71, 0.6);
+        font-weight: 800;
+        font-size: 0.8rem;
+        letter-spacing: 0.4px;
+        color: #FDE047;
+        text-shadow: 0 0 8px rgba(253, 224, 71, 0.9), 0 0 16px rgba(245, 158, 11, 0.7);
+        animation: devGlowPulse 2.2s infinite ease-in-out;
+    }
+
+    .footer-code-icon {
+        color: #F59E0B;
+        font-weight: 900;
+        text-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+    }
+
+    /* إذا كانت الصفحة بالإنجليزية (dir="ltr" أو lang="en") */
+    html[dir="ltr"] .footer-ar,
+    html[lang="en"] .footer-ar,
+    body.lang-en .footer-ar {
+        display: none !important;
+    }
+
+    html[dir="ltr"] .footer-en,
+    html[lang="en"] .footer-en,
+    body.lang-en .footer-en {
+        display: flex !important;
+    }
+
+</style>
+<!-- 🔒 درع الحماية ضد الفحص وسرقة الأكواد (Disable DevTools & Right Click) -->
+ 
+<script>
+    (function () {
+        // 1. تعطيل النقر بزر الماوس الأيمن (Right-Click Context Menu)
+        document.addEventListener("contextmenu", function (e) {
+            e.preventDefault();
+            return false;
+        }, false);
+
+        // 2. حظر اختصارات لوحة المفاتيح الخاصة بالمطورين
+        document.addEventListener("keydown", function (e) {
+            // منع F12
+            if (e.key === "F12" || e.keyCode === 123) {
+                e.preventDefault();
+                return false;
+            }
+
+            // منع Ctrl+Shift+I (Inspect) و Ctrl+Shift+J (Console) و Ctrl+Shift+C (Element Picker)
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "I" || e.key === "i" || e.key === "J" || e.key === "j" || e.key === "C" || e.key === "c")) {
+                e.preventDefault();
+                return false;
+            }
+
+            // منع Ctrl+U (View Source)
+            if ((e.ctrlKey || e.metaKey) && (e.key === "U" || e.key === "u")) {
+                e.preventDefault();
+                return false;
+            }
+
+            // منع Ctrl+S (Save Webpage)
+            if ((e.ctrlKey || e.metaKey) && (e.key === "S" || e.key === "s")) {
+                e.preventDefault();
+                return false;
+            }
+        }, false);
+    })();
+</script>
+ 
+</body>
+                    </html>
