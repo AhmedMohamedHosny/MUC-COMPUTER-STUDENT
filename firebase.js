@@ -1,11 +1,11 @@
 /**
  * MUC Student Attendance Client Module - Fully Protected
  */
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeApp } from "./cf-app.js";
 import { 
     getAuth, 
     signInAnonymously 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+} from "./cf-auth.js";
 import { 
     initializeFirestore,
     doc, 
@@ -17,7 +17,7 @@ import {
     getDocs,
     onSnapshot,
     serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./cf-firestore.js";
 import { CONFIG } from "./config.js";
 
 const app = initializeApp(CONFIG.firebase);

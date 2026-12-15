@@ -1,4 +1,4 @@
-const CACHE_NAME = "muc-student-offline-v50";
+const CACHE_NAME = "muc-csai-student-v1.0";
 
 const CORE_ASSETS = [
     "./",
@@ -12,9 +12,9 @@ const CORE_ASSETS = [
     "./manifest.json",
     "https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js"
+    "./cf-app.js",
+    "./cf-auth.js",
+    "./cf-firestore.js"
 ];
 
 // 1. التثبيت: سحب أحدث نسخة من السيرفر فوراً وتخزينها للأوفلاين (مع تخطي كاش المتصفح)

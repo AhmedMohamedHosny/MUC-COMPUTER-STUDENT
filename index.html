@@ -1178,8 +1178,8 @@ const _lastProfVer = Number(localStorage.getItem(_profVerKey) || 0);
 const needsServerProfileCheck = isFirstTimeSetup || (Date.now() - _lastProfVer > 6 * 60 * 60 * 1000);
 if (navigator.onLine && needsServerProfileCheck) {                try {
                     const { db, auth } = await import("./firebase.js");
-                    const { signInAnonymously } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
-                    const { doc, getDoc, setDoc, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+                    const { signInAnonymously } = await import("./cf-auth.js");
+                    const { doc, getDoc, setDoc, serverTimestamp } = await import("./cf-firestore.js");
 
                     const verifyOnServer = async () => {
                         if (!auth.currentUser) await signInAnonymously(auth);
@@ -2326,7 +2326,7 @@ const KNOWN_COURSES_DISPLAY = {
             if (navigator.onLine && enrolled.length === 0) {
                 try {
                     const { db } = await import("./firebase.js");
-                    const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+                    const { doc, getDoc } = await import("./cf-firestore.js");
                     const stdDoc = await getDoc(doc(db, "students", sid));
                     if (stdDoc.exists()) {
                         enrolled = stdDoc.data()?.enrolledCourses || [];
@@ -2381,7 +2381,7 @@ const KNOWN_COURSES_DISPLAY = {
             if (navigator.onLine) {
                 try {
                     const { db } = await import("./firebase.js");
-                    const { collection, query, where, getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+                    const { collection, query, where, getDocs } = await import("./cf-firestore.js");
 
                     const [sessSnap, recSnap] = await Promise.all([
                         getDocs(query(collection(db, "attendance_sessions"), where("courseId", "==", courseId))),
@@ -2627,5 +2627,6 @@ const KNOWN_COURSES_DISPLAY = {
     })();
 </script>
  
+<script type="module" src="./csai-student-anticheat.js"></script>
 </body>
                     </html>
