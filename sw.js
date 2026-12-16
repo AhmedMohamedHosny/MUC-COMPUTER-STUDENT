@@ -1,9 +1,9 @@
-const CACHE_NAME = "muc-csai-student-v3.0";
+const CACHE_NAME = "muc-csai-student-v4.0";
 const ASSETS = [
   "./",
   "./index.html",
+  "./styles.css",
   "./config.js",
-  "./csai-student-anticheat.js",
   "./csai-student-hub.js",
   "./manifest.json",
   "./logo.png"
@@ -16,7 +16,8 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
