@@ -1,29 +1,17 @@
 import { CONFIG } from "./config.js";
 const API = CONFIG.apiBaseUrl;
 const PULSES = [
-  { id: "green_triangle", color: "#16A34A", labelAr: "مثلث أخضر", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><polygon points="32,6 60,56 4,56" fill="#16A34A" stroke="#fff" stroke-width="3"/></svg>' },
-  { id: "blue_circle", color: "#2563EB", labelAr: "دائرة زرقاء", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><circle cx="32" cy="32" r="24" fill="#2563EB" stroke="#fff" stroke-width="3"/></svg>' },
-  { id: "yellow_star", color: "#EAB308", labelAr: "نجمة صفراء", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><polygon points="32,4 40,22 60,24 45,37 49,57 32,47 15,57 19,37 4,24 24,22" fill="#EAB308" stroke="#fff" stroke-width="3"/></svg>' },
-  { id: "red_square", color: "#DC2626", labelAr: "مربع أحمر", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><rect x="10" y="10" width="44" height="44" rx="8" fill="#DC2626" stroke="#fff" stroke-width="3"/></svg>' }
+  { id: "green_triangle", color: "#16A34A", labelEn: "Green Triangle", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><polygon points="32,6 60,56 4,56" fill="#16A34A" stroke="#fff" stroke-width="3"/></svg>' },
+  { id: "blue_circle", color: "#2563EB", labelEn: "Blue Circle", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><circle cx="32" cy="32" r="24" fill="#2563EB" stroke="#fff" stroke-width="3"/></svg>' },
+  { id: "yellow_star", color: "#EAB308", labelEn: "Yellow Star", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><polygon points="32,4 40,22 60,24 45,37 49,57 32,47 15,57 19,37 4,24 24,22" fill="#EAB308" stroke="#fff" stroke-width="3"/></svg>' },
+  { id: "red_square", color: "#DC2626", labelEn: "Red Square", svg: '<svg viewBox="0 0 64 64" width="38" height="38"><rect x="10" y="10" width="44" height="44" rx="8" fill="#DC2626" stroke="#fff" stroke-width="3"/></svg>' }
 ];
 
 function detectStudentId() {
-  const keys = ["muc_csai_locked_sid", "muc_student_id", "studentId", "muc_sid", "savedStudentId", "muc_logged_sid", "muc_last_student_id"];
+  const keys = ["muc_csai_locked_sid", "muc_student_id", "studentId", "muc_sid", "savedStudentId"];
   for (const k of keys) {
     const v = localStorage.getItem(k);
     if (v && /^\d{5,12}$/.test(v.trim())) return v.trim();
-  }
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k) continue;
-    const raw = localStorage.getItem(k) || "";
-    if (raw.startsWith("{")) {
-      try {
-        const o = JSON.parse(raw);
-        const cand = o.studentId || o.id || o.sid;
-        if (cand && /^\d{5,12}$/.test(String(cand).trim())) return String(cand).trim();
-      } catch {}
-    }
   }
   return "";
 }
@@ -39,9 +27,9 @@ function getDeviceFingerprint() {
 
 function requestGeoStrict() {
   return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: "المتصفح لا يدعم تحديد الموقع الجغرافي" });
+    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: "Geolocation is not supported by this browser" });
     let done = false;
-    const timer = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: "انتهت مهلة تحديد الموقع الجغرافي" }); } }, 7500);
+    const timer = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: "GPS location request timed out" }); } }, 7500);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (done) return; done = true; clearTimeout(timer);
@@ -49,7 +37,7 @@ function requestGeoStrict() {
       },
       (err) => {
         if (done) return; done = true; clearTimeout(timer);
-        resolve({ ok: false, reason: err.code === 1 ? "يجب السماح بالوصول إلى موقعك الجغرافي لتسجيل الحضور" : "تعذر تحديد موقعك الجغرافي بدقة" });
+        resolve({ ok: false, reason: err.code === 1 ? "Location permission denied — please allow GPS to check in" : "Unable to determine accurate GPS position" });
       },
       { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
     );
@@ -67,39 +55,38 @@ function openCheckInModal(prefill = {}) {
 
   overlay = document.createElement("div");
   overlay.id = "csai-checkin-overlay";
-  overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:inherit;";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;direction:ltr;font-family:Inter,system-ui,sans-serif;";
 
   const pulseButtonsHtml = PULSES.map((p) =>
-    '<button type="button" class="csai-pulse-btn" data-pulse="' + p.id + '" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;border-radius:14px;border:2px solid #334155;background:#1e293b;color:#fff;cursor:pointer;font-weight:800;font-size:13px;transition:all .15s;">' +
-    p.svg + '<span>' + p.labelAr + '</span></button>'
+    `<button type="button" class="csai-pulse-btn" data-pulse="${p.id}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;border-radius:12px;border:2px solid #334155;background:#1e293b;color:#fff;cursor:pointer;font-weight:700;font-size:13px;transition:all .15s;">${p.svg}<span>${p.labelEn}</span></button>`
   ).join("");
 
-  overlay.innerHTML = [
-    '<div style="width:100%;max-width:420px;background:#0f172a;color:#f8fafc;border-radius:20px;padding:20px;border:1px solid #334155;box-shadow:0 20px 50px rgba(0,0,0,0.5);">',
-    '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">',
-    '    <div style="font-size:17px;font-weight:900;color:#38bdf8;">⚡ تسجيل الحضور الذكي — CSAI</div>',
-    '    <button type="button" id="csai-close-modal" style="background:#1e293b;color:#cbd5e1;border:none;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer;">✕</button>',
-    '  </div>',
-    '  <div id="csai-geo-status" style="font-size:12px;padding:8px 12px;border-radius:10px;background:#1e293b;color:#fbbf24;margin-bottom:12px;font-weight:700;">📍 جاري التحقق من موقعك داخل حرم جامعة مايو (450م)...</div>',
-    '  <div style="margin-bottom:12px;">',
-    '    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">',
-    '      <label style="font-size:12px;color:#94a3b8;font-weight:700;">الرقم الجامعي (Student ID)</label>',
-    '      <span id="csai-lock-badge" style="font-size:11px;color:#38bdf8;font-weight:700;">' + (isLocked ? "🔒 مقفول على حسابك" : "يُقفل تلقائياً بعد الحفظ") + '</span>',
-    '    </div>',
-    '    <input id="csai-sid-input" type="text" inputmode="numeric" value="' + sid + '" ' + (isLocked ? "readonly" : "") + ' placeholder="مثال: 25120905" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid ' + (isLocked ? "#0284c7" : "#475569") + ';background:' + (isLocked ? "#0b192c" : "#1e293b") + ';color:#fff;font-size:16px;font-weight:800;text-align:center;font-family:monospace;">',
-    '  </div>',
-    '  <div style="margin-bottom:14px;">',
-    '    <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:700;">كود المحاضرة المتغير (6 أرقام — كل 10 ثواني)</label>',
-    '    <input id="csai-pin-input" type="text" inputmode="numeric" maxlength="6" value="' + (prefill.pin || "") + '" placeholder="______" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:2px solid #f59e0b;background:#020617;color:#f59e0b;font-size:28px;font-weight:900;letter-spacing:10px;text-align:center;font-family:monospace;">',
-    '  </div>',
-    '  <div style="margin-bottom:14px;">',
-    '    <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:8px;font-weight:700;">اختر الشكل واللون المضيء على الشاشة الآن (يتجدد كل 2.5ث):</label>',
-    '    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' + pulseButtonsHtml + '</div>',
-    '  </div>',
-    '  <div id="csai-checkin-msg" style="display:none;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;margin-bottom:12px;text-align:center;"></div>',
-    '  <button type="button" id="csai-submit-checkin" style="width:100%;padding:13px;border-radius:12px;border:none;background:#16a34a;color:#fff;font-size:16px;font-weight:900;cursor:pointer;">✅ تأكيد تسجيل الحضور الآن</button>',
-    '</div>'
-  ].join("\n");
+  overlay.innerHTML = `
+    <div style="width:100%;max-width:420px;background:#0f172a;color:#f8fafc;border-radius:16px;padding:22px;border:1px solid #334155;box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div style="font-size:16px;font-weight:800;color:#38bdf8;">⚡ Smart Attendance Check-In</div>
+        <button type="button" id="csai-close-modal" style="background:#1e293b;color:#cbd5e1;border:none;width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer;">✕</button>
+      </div>
+      <div id="csai-geo-status" style="font-size:12px;padding:9px 12px;border-radius:10px;background:#1e293b;color:#fbbf24;margin-bottom:12px;font-weight:600;">📍 Verifying your location within May University campus (450m)...</div>
+      <div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <label style="font-size:12px;color:#94a3b8;font-weight:700;">Student ID</label>
+          <span id="csai-lock-badge" style="font-size:11px;color:#38bdf8;font-weight:700;">${isLocked ? "🔒 Locked to this device" : "Locks automatically after check-in"}</span>
+        </div>
+        <input id="csai-sid-input" type="text" inputmode="numeric" value="${sid}" ${isLocked ? "readonly" : ""} placeholder="e.g. 25120905" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid ${isLocked ? "#0284c7" : "#475569"};background:${isLocked ? "#0b192c" : "#1e293b"};color:#fff;font-size:16px;font-weight:800;text-align:center;font-family:monospace;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:700;">6-Digit Session PIN (rotates every 10s)</label>
+        <input id="csai-pin-input" type="text" inputmode="numeric" maxlength="6" value="${prefill.pin || ""}" placeholder="______" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:2px solid #f59e0b;background:#020617;color:#f59e0b;font-size:28px;font-weight:900;letter-spacing:10px;text-align:center;font-family:monospace;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:8px;font-weight:700;">Select the Visual Pulse shape currently shown on the lecture screen (2.5s):</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">${pulseButtonsHtml}</div>
+      </div>
+      <div id="csai-checkin-msg" style="display:none;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;margin-bottom:12px;text-align:center;"></div>
+      <button type="button" id="csai-submit-checkin" style="width:100%;padding:12px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-size:15px;font-weight:800;cursor:pointer;">✅ Confirm Attendance</button>
+    </div>
+  `;
 
   document.body.appendChild(overlay);
 
@@ -128,10 +115,10 @@ function openCheckInModal(prefill = {}) {
   const geoPromise = requestGeoStrict().then((g) => {
     if (g.ok) {
       geoBox.style.color = "#4ade80";
-      geoBox.textContent = "📍 تم التقاط موقعك (الدقة: " + g.accuracy + "م) — جاري التحقق من نطاق الجامعة...";
+      geoBox.textContent = `📍 GPS signal locked (±${g.accuracy}m accuracy) — ready to verify campus boundary.`;
     } else {
       geoBox.style.color = "#f87171";
-      geoBox.textContent = "⚠️ " + g.reason;
+      geoBox.textContent = `⚠️ ${g.reason}`;
     }
     return g;
   });
@@ -146,12 +133,12 @@ function openCheckInModal(prefill = {}) {
   submitBtn.onclick = async () => {
     const sVal = (sidInp.value || "").trim();
     const pVal = (pinInp.value || "").replace(/\D/g, "").trim();
-    if (!sVal) return showMsg("❌ من فضلك أدخل رقمك الجامعي أولاً.", false);
-    if (pVal.length !== 6) return showMsg("❌ يجب إدخال كود PIN المكوّن من 6 أرقام.", false);
-    if (!selectedPulse) return showMsg("❌ اختر الشكل واللون المضيء الآن على شاشة المحاضرة.", false);
+    if (!sVal) return showMsg("❌ Please enter your Student ID.", false);
+    if (pVal.length !== 6) return showMsg("❌ Please enter the 6-digit Session PIN.", false);
+    if (!selectedPulse) return showMsg("❌ Please select the matching Visual Pulse shape.", false);
 
     submitBtn.disabled = true;
-    submitBtn.textContent = "⏳ جاري التحقق عبر سيرفر Cloudflare...";
+    submitBtn.textContent = "⏳ Verifying with server...";
     msgBox.style.display = "none";
 
     try {
@@ -176,42 +163,28 @@ function openCheckInModal(prefill = {}) {
       });
       const data = await res.json();
       if (!res.ok) {
-        showMsg("❌ " + (data.error || "تعذر تسجيل الحضور."), false);
+        showMsg("❌ " + (data.error || "Check-in rejected."), false);
         submitBtn.disabled = false;
-        submitBtn.textContent = "✅ تأكيد تسجيل الحضور الآن";
+        submitBtn.textContent = "✅ Confirm Attendance";
         return;
       }
       localStorage.setItem("muc_csai_locked_sid", sVal);
       localStorage.setItem("muc_student_id", sVal);
       sidInp.readOnly = true;
-      const badge = document.getElementById("csai-lock-badge");
-      if (badge) badge.textContent = "🔒 مقفول على حسابك";
-      const extra = data.alreadyRecorded ? " (تم تسجيلك مسبقاً)" : "";
       window.dispatchEvent(new CustomEvent("csai:checkin-success"));
-      showMsg("🎉 تم تسجيل حضورك بنجاح يا " + (data.studentName || sVal) + extra + "!", true);
-      submitBtn.textContent = "✔ تم التسجيل بنجاح";
+      showMsg(`🎉 Attendance recorded for ${data.studentName || sVal}${data.alreadyRecorded ? " (already checked in)" : ""}!`, true);
+      submitBtn.textContent = "✔ Checked In";
       submitBtn.style.background = "#0284c7";
-      setTimeout(() => { overlay.remove(); }, 2200);
+      setTimeout(() => overlay.remove(), 2000);
     } catch (e) {
-      showMsg("❌ تعذر الاتصال بالسيرفر: " + e.message, false);
+      showMsg("❌ Network error: " + e.message, false);
       submitBtn.disabled = false;
-      submitBtn.textContent = "✅ تأكيد تسجيل الحضور الآن";
+      submitBtn.textContent = "✅ Confirm Attendance";
     }
   };
 }
 
-function attachAntiCheatHooks() {
-  const btnPin = document.getElementById("btn-enter-pin");
-  if (btnPin && !btnPin.dataset.csaiBound) {
-    btnPin.dataset.csaiBound = "1";
-    btnPin.addEventListener("click", (e) => {
-      if (!navigator.onLine) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      openCheckInModal({});
-    }, true);
-  }
-
+function attachUrlHook() {
   const params = new URLSearchParams(window.location.search);
   const qSession = params.get("session");
   const qPin = params.get("pin");
@@ -222,5 +195,5 @@ function attachAntiCheatHooks() {
 }
 
 window.CSAI_STUDENT_CHECKIN = { open: openCheckInModal };
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", attachAntiCheatHooks);
-else attachAntiCheatHooks();
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", attachUrlHook);
+else attachUrlHook();
