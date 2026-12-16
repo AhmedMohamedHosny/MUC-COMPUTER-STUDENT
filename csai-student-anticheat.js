@@ -187,6 +187,7 @@ function openCheckInModal(prefill = {}) {
       const badge = document.getElementById("csai-lock-badge");
       if (badge) badge.textContent = "🔒 مقفول على حسابك";
       const extra = data.alreadyRecorded ? " (تم تسجيلك مسبقاً)" : "";
+      window.dispatchEvent(new CustomEvent("csai:checkin-success"));
       showMsg("🎉 تم تسجيل حضورك بنجاح يا " + (data.studentName || sVal) + extra + "!", true);
       submitBtn.textContent = "✔ تم التسجيل بنجاح";
       submitBtn.style.background = "#0284c7";
