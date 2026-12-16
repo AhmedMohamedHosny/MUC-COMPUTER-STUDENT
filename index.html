@@ -3,24 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>بوابة الطالب — جامعة مايو بالقاهرة (MUC)</title>
+  <title>بوابة الطالب — جامعة مايو بالقاهرة</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./logo.png" />
-  <meta name="theme-color" content="#9B1B26" />
+  <meta name="theme-color" content="#F6F7F9" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
 <body>
-  <div id="muc-mobile-app" class="app-frame">
-    <div class="splash-loader">
-      <div class="splash-badge">
-        <img src="./logo.png" alt="MUC" />
-      </div>
-      <div class="splash-text">جاري تحميل بوابة الطالب...</div>
-    </div>
+  <div id="app" class="app-shell">
+    <div class="loading-state">جاري تحميل البوابة...</div>
   </div>
 
   <script type="module" src="./csai-student-hub.js"></script>

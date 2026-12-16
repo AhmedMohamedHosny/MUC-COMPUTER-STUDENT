@@ -1,4 +1,4 @@
-const CACHE_NAME = "muc-csai-student-v4.0";
+const CACHE_NAME = "muc-csai-student-v5.0";
 const ASSETS = [
   "./",
   "./index.html",
