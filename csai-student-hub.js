@@ -5,12 +5,13 @@ const MUC_LAT = 29.8437400;
 const MUC_LNG = 31.3613829;
 const MUC_RADIUS_M = 450;
 
-// Clean any legacy dark-mode preference so the exact design palette renders immediately
-localStorage.removeItem("muc_dark");
-
 // =========================================================
 // STATE
 // =========================================================
+let lang = localStorage.getItem("muc_lang") || "ar";
+let darkMode = localStorage.getItem("muc_theme") === "dark";
+let notifsEnabled = localStorage.getItem("muc_notifs_on") === "1";
+
 let hubData = null;
 let route = "home"; // home | courses | attend | schedule | profile | course | quizzes | grades | history | notifications
 let prevRoute = "home";
@@ -18,12 +19,13 @@ let selectedCourseId = "";
 let courseTab = "overview";
 let courseSearch = "";
 let courseFilter = "all"; // all | low | live | quiz
-let selectedDay = new Date().getDay(); // 0..6, or -1 for all
+let courseLayout = "grid"; // grid | list
+let selectedDay = new Date().getDay(); // 0..6 or -1
 let historyCourseId = "";
 let quizFilter = "all"; // all | active | upcoming | done
 let readNotifs = new Set(JSON.parse(localStorage.getItem("muc_read_notifs") || "[]"));
 
-// Attendance Flow State (embedded cleanly inside the "الحضور" tab)
+// Attendance Flow State
 let attStep = 1; // 1=location, 2=code/qr, 3=shape, 4=receipt
 let attMode = "code"; // code | qr
 let attPin = "";
@@ -38,7 +40,268 @@ let attTimer = null;
 let qrInstance = null;
 
 // =========================================================
-// LUCIDE LINEAR ICONS (stroke-width 1.75, size 20 or 24, currentColor)
+// I18N (Pure Arabic or Pure English — Never mixed in one element)
+// =========================================================
+const AR_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+const T = {
+  ar: {
+    portalTitle: "بوابة الطالب",
+    uniLine: "جامعة مايو بالقاهرة · كلية الحاسبات والذكاء الاصطناعي",
+    engFooter: "كلية الهندسة · جامعة مايو بالقاهرة",
+    signIn: "تسجيل الدخول",
+    signInSub: "أدخل الرقم الجامعي المدون على بطاقة الطالب.",
+    studentId: "الرقم الجامعي",
+    deviceNote: "يتم ربط الرقم الجامعي بهذا الجهاز تلقائياً لحماية سجل الحضور والاختبارات.",
+    verifying: "جاري التحقق...",
+    home: "الرئيسية",
+    courses: "المقررات",
+    attend: "الحضور",
+    schedule: "الجدول",
+    profile: "حسابي",
+    quizzes: "الاختبارات",
+    grades: "الدرجات",
+    history: "سجل الحضور",
+    notifications: "الإشعارات",
+    hello: "مرحباً،",
+    liveSession: "محاضرة مفتوحة الآن",
+    currentCourse: "المقرر الحالي",
+    noCourses: "لا توجد مقررات مسجلة على حسابك بعد.",
+    recordAttendance: "سجّل الحضور",
+    needsAttention: "محتاج منك",
+    seeAll: "عرض الكل",
+    noUrgent: "لا توجد مهام عاجلة الآن.",
+    academicSummary: "ملخصك الأكاديمي",
+    overallAtt: "الحضور الكلي",
+    enrolled: "المقررات",
+    openQuizzes: "اختبارات متاحة",
+    onlineQuizzes: "الاختبارات الإلكترونية",
+    gradesReport: "كشف الدرجات",
+    gradesSub: "درجات الاختبارات وأعمال السنة",
+    historySub: "تفاصيل المحاضرات ونسب الغياب",
+    searchCourses: "ابحث باسم المقرر أو الكود",
+    all: "الكل",
+    lowAtt: "نقص حضور",
+    liveNow: "مفتوحة الآن",
+    hasQuiz: "اختبار متاح",
+    noMatchingCourses: "لا توجد مقررات مطابقة للبحث الحالي.",
+    noDaySet: "بدون يوم محدد",
+    overview: "نظرة عامة",
+    latestFiles: "أحدث الملفات",
+    noFilesYet: "لم يتم رفع ملفات لهذا المقرر بعد.",
+    noSectionFiles: "لم يضف الدكتور ملفات في هذا القسم بعد.",
+    noQuizzesYet: "لا توجد اختبارات منشورة في هذا المقرر حالياً.",
+    noGradesYet: "لا توجد درجات منشورة لهذا المقرر حتى الآن.",
+    startQuiz: "ابدأ الاختبار",
+    submitted: "تم التسليم",
+    upcoming: "قادم",
+    closed: "منتهي",
+    active: "متاح الآن",
+    done: "مكتمل",
+    pendingGrade: "قيد المراجعة",
+    settings: "الإعدادات",
+    language: "اللغة",
+    langValue: "العربية",
+    darkMode: "الوضع الداكن",
+    notifsSetting: "الإشعارات",
+    enabled: "مفعّل",
+    disabled: "مقفول",
+    deviceLock: "قفل الجهاز",
+    signOut: "تسجيل الخروج",
+    signOutConfirm: "هل تريد تسجيل الخروج من هذا الجهاز؟",
+    scheduleTitle: "الجدول الدراسي",
+    allDays: "جميع الأيام",
+    noDayLectures: "لا توجد محاضرات في هذا اليوم",
+    showAllCourses: "عرض جميع المقررات",
+    attTitle: "تسجيل الحضور",
+    step1Label: "الخطوة 1 من 3 · التحقق من الموقع",
+    step2Code: "الخطوة 2 من 3 · رمز الجلسة",
+    step2Qr: "الخطوة 2 من 3 · مسح رمز المحاضرة",
+    step3Label: "الخطوة 3 من 3 · تأكيد الشكل البصري",
+    codeTab: "رمز الحضور",
+    qrTab: "مسح بالكاميرا",
+    inCampus: "أنت داخل نطاق الحرم الجامعي",
+    outCampus: "أنت خارج نطاق الحرم الجامعي",
+    checkingGeo: "جاري التحقق من موقعك الجغرافي...",
+    geoTip: "في حال ظهر أنك خارج الحرم، أغلق برامج تغيير الموقع ثم اضغط إعادة الفحص.",
+    recheckGeo: "إعادة فحص الموقع",
+    nextCode: "التالي: إدخال رمز الحضور",
+    enterCodeHint: "أدخل الأرقام الستة المعروضة على شاشة المحاضرة.",
+    scanQrHint: "وجّه الكاميرا نحو الرمز المعروض على شاشة القاعة.",
+    nextShape: "التالي: تأكيد الشكل",
+    pickShapeHint: "اختر الشكل الظاهر حالياً على شاشة المحاضرة.",
+    confirmAtt: "تأكيد الحضور",
+    backToCode: "العودة لتعديل الرمز",
+    attSuccess: "تم تسجيل حضورك",
+    savedTag: "تم الحفظ",
+    backHome: "العودة للرئيسية",
+    viewHistory: "عرض سجل الحضور",
+    present: "حضر",
+    absent: "غائب",
+    markAllRead: "تعليم الكل",
+    printLog: "طباعة السجل",
+    prevSessions: "الجلسات السابقة",
+    quizRules: "تعليمات الاختبار",
+    accessCode: "رمز دخول الاختبار",
+    chooseOne: "اختر إجابة واحدة",
+    prev: "السابق",
+    next: "التالي",
+    submitQuiz: "تسليم الاختبار",
+    returnBtn: "العودة"
+  },
+  en: {
+    portalTitle: "Student Portal",
+    uniLine: "May University in Cairo · Faculty of Computers & AI",
+    engFooter: "Faculty of Engineering · May University in Cairo",
+    signIn: "Sign in",
+    signInSub: "Enter the Student ID printed on your university card.",
+    studentId: "Student ID",
+    deviceNote: "Your Student ID is locked to this device automatically to protect attendance and quizzes.",
+    verifying: "Verifying...",
+    home: "Home",
+    courses: "Courses",
+    attend: "Attendance",
+    schedule: "Schedule",
+    profile: "Profile",
+    quizzes: "Quizzes",
+    grades: "Grades",
+    history: "Attendance Log",
+    notifications: "Notifications",
+    hello: "Hello,",
+    liveSession: "Live session open",
+    currentCourse: "Current course",
+    noCourses: "No courses enrolled on your account yet.",
+    recordAttendance: "Record attendance",
+    needsAttention: "Needs attention",
+    seeAll: "View all",
+    noUrgent: "No urgent tasks right now.",
+    academicSummary: "Academic summary",
+    overallAtt: "Attendance",
+    enrolled: "Courses",
+    openQuizzes: "Open quizzes",
+    onlineQuizzes: "Online quizzes",
+    gradesReport: "Grades report",
+    gradesSub: "Quiz scores and coursework grades",
+    historySub: "Lecture records and absence rates",
+    searchCourses: "Search by course name or code",
+    all: "All",
+    lowAtt: "Low attendance",
+    liveNow: "Live now",
+    hasQuiz: "Quiz open",
+    noMatchingCourses: "No courses match your search.",
+    noDaySet: "Day not set",
+    overview: "Overview",
+    latestFiles: "Latest files",
+    noFilesYet: "No files uploaded for this course yet.",
+    noSectionFiles: "No files added to this section yet.",
+    noQuizzesYet: "No quizzes published for this course yet.",
+    noGradesYet: "No grades published for this course yet.",
+    startQuiz: "Start quiz",
+    submitted: "Submitted",
+    upcoming: "Upcoming",
+    closed: "Closed",
+    active: "Open now",
+    done: "Completed",
+    pendingGrade: "Pending release",
+    settings: "Settings",
+    language: "Language",
+    langValue: "English",
+    darkMode: "Dark mode",
+    notifsSetting: "Notifications",
+    enabled: "Enabled",
+    disabled: "Off",
+    deviceLock: "Device lock",
+    signOut: "Sign out",
+    signOutConfirm: "Sign out from this device?",
+    scheduleTitle: "Class schedule",
+    allDays: "All days",
+    noDayLectures: "No classes scheduled on this day",
+    showAllCourses: "Show all courses",
+    attTitle: "Record attendance",
+    step1Label: "Step 1 of 3 · Location check",
+    step2Code: "Step 2 of 3 · Session code",
+    step2Qr: "Step 2 of 3 · Scan lecture code",
+    step3Label: "Step 3 of 3 · Visual shape",
+    codeTab: "Session code",
+    qrTab: "Camera scan",
+    inCampus: "You are inside campus boundary",
+    outCampus: "You are outside campus boundary",
+    checkingGeo: "Checking your GPS location...",
+    geoTip: "If shown outside campus, disable any VPN and tap recheck location.",
+    recheckGeo: "Recheck location",
+    nextCode: "Next: Enter session code",
+    enterCodeHint: "Enter the 6 digits displayed on the lecture screen.",
+    scanQrHint: "Point your camera at the code displayed on the hall screen.",
+    nextShape: "Next: Confirm shape",
+    pickShapeHint: "Select the visual shape currently shown on the lecture screen.",
+    confirmAtt: "Confirm attendance",
+    backToCode: "Back to code",
+    attSuccess: "Attendance recorded",
+    savedTag: "Saved",
+    backHome: "Back to home",
+    viewHistory: "View attendance log",
+    present: "Present",
+    absent: "Absent",
+    markAllRead: "Mark all read",
+    printLog: "Print record",
+    prevSessions: "Previous sessions",
+    quizRules: "Quiz instructions",
+    accessCode: "Access code",
+    chooseOne: "Select one answer",
+    prev: "Previous",
+    next: "Next",
+    submitQuiz: "Submit quiz",
+    returnBtn: "Return"
+  }
+};
+
+function t(k) { return (T[lang] && T[lang][k]) || T.ar[k] || k; }
+
+function applyDocPrefs() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.body.classList.toggle("dark", darkMode);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", darkMode ? "#0E1318" : "#F6F7F9");
+}
+
+// =========================================================
+// FLAT MATTE LMS COURSE COLORS (Zero gradients, crisp 1px line art)
+// =========================================================
+const LMS_COVERS = [
+  { color: "#8B1A2B", pat: "arcs" },
+  { color: "#1D4E89", pat: "grid" },
+  { color: "#0F6D66", pat: "rings" },
+  { color: "#4E3A85", pat: "dots" },
+  { color: "#8F4A18", pat: "arcs" },
+  { color: "#334155", pat: "grid" }
+];
+
+function getCourseCover(seed) {
+  let h = 0;
+  const s = String(seed || "");
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return LMS_COVERS[h % LMS_COVERS.length];
+}
+
+function coverPatternSvg(pat) {
+  if (pat === "grid") {
+    return `<svg class="course-cover-svg" viewBox="0 0 240 90" preserveAspectRatio="xMidYMid slice"><g stroke="#FFFFFF" stroke-width="1"><path d="M0 30h240M0 60h240M40 0v90M80 0v90M120 0v90M160 0v90M200 0v90"/></g></svg>`;
+  }
+  if (pat === "rings") {
+    return `<svg class="course-cover-svg" viewBox="0 0 240 90" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="#FFFFFF" stroke-width="1.5"><circle cx="44" cy="24" r="22"/><circle cx="44" cy="24" r="10"/><circle cx="190" cy="68" r="28"/><circle cx="190" cy="68" r="14"/></g></svg>`;
+  }
+  if (pat === "dots") {
+    return `<svg class="course-cover-svg" viewBox="0 0 240 90" preserveAspectRatio="xMidYMid slice"><g fill="#FFFFFF">${[24,64,104,144,184,224].map((x) => [22,48,74].map((y) => `<circle cx="${x}" cy="${y}" r="2.2"/>`).join("")).join("")}</g></svg>`;
+  }
+  return `<svg class="course-cover-svg" viewBox="0 0 240 90" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="#FFFFFF" stroke-width="1.4"><path d="M0 90 A90 90 0 0 1 90 0"/><path d="M60 90 A90 90 0 0 1 150 0"/><path d="M120 90 A90 90 0 0 1 210 0"/><path d="M180 90 A90 90 0 0 1 240 30"/></g></svg>`;
+}
+
+// =========================================================
+// LUCIDE LINEAR ICONS (stroke-width 1.75, size 20 or 24)
 // =========================================================
 const icon = (path, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -51,49 +314,46 @@ const IC = {
   user: (s = 24) => icon(`<circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/>`, s),
   bell: (s = 20) => icon(`<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>`, s),
   search: (s = 20) => icon(`<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>`, s),
-  chevLeft: (s = 20) => icon(`<polyline points="15 18 9 12 15 6"/>`, s),
-  chevRight: (s = 20) => icon(`<polyline points="9 18 15 12 9 6"/>`, s),
-  file: (s = 20) => icon(`<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>`, s),
+  chevNext: (s = 20) => icon(lang === "ar" ? `<polyline points="15 18 9 12 15 6"/>` : `<polyline points="9 18 15 12 9 6"/>`, s),
+  chevBack: (s = 20) => icon(lang === "ar" ? `<polyline points="9 18 15 12 9 6"/>` : `<polyline points="15 18 9 12 15 6"/>`, s),
   download: (s = 20) => icon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>`, s),
-  check: (s = 20) => icon(`<polyline points="20 6 9 17 4 12"/>`, s),
   close: (s = 20) => icon(`<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>`, s),
   mapPin: (s = 20) => icon(`<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>`, s),
   camera: (s = 20) => icon(`<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>`, s),
   hash: (s = 20) => icon(`<line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>`, s),
   clipboard: (s = 20) => icon(`<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>`, s),
   chart: (s = 20) => icon(`<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>`, s),
-  shield: (s = 20) => icon(`<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`, s),
-  logout: (s = 20) => icon(`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>`, s),
+  globe: (s = 20) => icon(`<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>`, s),
+  moon: (s = 20) => icon(`<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>`, s),
+  sun: (s = 20) => icon(`<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>`, s),
+  grid: (s = 20) => icon(`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`, s),
+  list: (s = 20) => icon(`<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>`, s),
   refresh: (s = 20) => icon(`<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>`, s),
-  clock: (s = 20) => icon(`<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, s),
-  alert: (s = 20) => icon(`<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>`, s),
   backspace: (s = 20) => icon(`<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/>`, s)
 };
 
 // =========================================================
-// DATE & FORMATTING HELPERS (Arabic text + Latin digits strictly)
+// HELPERS & API
 // =========================================================
-const AR_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-
-function formatArabicDate(dateObj = new Date()) {
+function formatFullDate(dateObj = new Date()) {
   const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+  if (lang === "en") return `${EN_DAYS[d.getDay()]}, ${d.getDate()} ${EN_MONTHS[d.getMonth()]}`;
   return `${AR_DAYS[d.getDay()]} ${d.getDate()} ${AR_MONTHS[d.getMonth()]}`;
 }
 
 function formatShortDate(ms) {
   if (!ms) return "";
   const d = new Date(ms);
-  return `${d.getDate()} ${AR_MONTHS[d.getMonth()]}`;
+  return lang === "en" ? `${d.getDate()} ${EN_MONTHS[d.getMonth()].slice(0, 3)}` : `${d.getDate()} ${AR_MONTHS[d.getMonth()]}`;
 }
 
 function formatTimeLatin(dateObj = new Date()) {
   const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, "0");
-  const period = h >= 12 ? "م" : "ص";
   const h12 = h % 12 || 12;
-  return `${h12}:${m} ${period}`;
+  const suffix = lang === "en" ? (h >= 12 ? "PM" : "AM") : (h >= 12 ? "م" : "ص");
+  return `${h12}:${m} ${suffix}`;
 }
 
 function formatClock(sec) {
@@ -102,12 +362,7 @@ function formatClock(sec) {
 }
 
 function esc(s) {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 function showToast(msg, type = "ok") {
@@ -121,7 +376,20 @@ function showToast(msg, type = "ok") {
   setTimeout(() => el.remove(), 3200);
 }
 
-// Normalize any course day format ("Sat", "Saturday", "السبت", "Mon", 1, etc.) to JS day (0..6)
+function toggleDarkMode() {
+  darkMode = !darkMode;
+  localStorage.setItem("muc_theme", darkMode ? "dark" : "light");
+  applyDocPrefs();
+  render();
+}
+
+function toggleLang() {
+  lang = lang === "ar" ? "en" : "ar";
+  localStorage.setItem("muc_lang", lang);
+  applyDocPrefs();
+  render();
+}
+
 function parseDayTokens(course) {
   const found = new Set();
   const map = {
@@ -152,13 +420,11 @@ function parseDayTokens(course) {
 
 function getCourseDayLabel(course) {
   const days = parseDayTokens(course);
-  if (!days.length) return "بدون يوم محدد";
-  return days.map((d) => AR_DAYS[d]).join("، ");
+  if (!days.length) return t("noDaySet");
+  const names = lang === "en" ? EN_DAYS : AR_DAYS;
+  return days.map((d) => names[d]).join(lang === "en" ? ", " : "، ");
 }
 
-// =========================================================
-// CORE HELPERS & API
-// =========================================================
 function getLockedSid() {
   for (const k of ["muc_csai_locked_sid", "muc_student_id", "studentId"]) {
     const v = (localStorage.getItem(k) || "").trim();
@@ -186,27 +452,22 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
 
 function requestGeo() {
   return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: "المتصفح لا يدعم تحديد الموقع" });
+    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: lang === "en" ? "GPS not supported" : "المتصفح لا يدعم تحديد الموقع" });
     let done = false;
-    const t = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: "انتهت مهلة تحديد الموقع" }); } }, 8000);
+    const tm = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: lang === "en" ? "GPS timed out" : "انتهت مهلة تحديد الموقع" }); } }, 8000);
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        if (done) return; done = true; clearTimeout(t);
+        if (done) return; done = true; clearTimeout(tm);
         const dist = Math.round(haversineMeters(p.coords.latitude, p.coords.longitude, MUC_LAT, MUC_LNG));
-        resolve({
-          ok: true,
-          lat: p.coords.latitude,
-          lng: p.coords.longitude,
-          accuracy: Math.round(p.coords.accuracy || 0),
-          distance: dist,
-          inside: dist <= MUC_RADIUS_M
-        });
+        resolve({ ok: true, lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0), distance: dist, inside: dist <= MUC_RADIUS_M });
       },
       (err) => {
-        if (done) return; done = true; clearTimeout(t);
+        if (done) return; done = true; clearTimeout(tm);
         resolve({
           ok: false,
-          reason: err.code === 1 ? "يجب السماح بالوصول إلى الموقع الجغرافي" : "تعذر تحديد موقعك بدقة"
+          reason: err.code === 1
+            ? (lang === "en" ? "Please allow location permission" : "يجب السماح بالوصول إلى الموقع الجغرافي")
+            : (lang === "en" ? "Unable to determine accurate GPS position" : "تعذر تحديد موقعك بدقة")
         });
       },
       { enableHighAccuracy: true, timeout: 7500, maximumAge: 0 }
@@ -217,7 +478,7 @@ function requestGeo() {
 async function fetchHub(studentId) {
   const res = await fetch(`${API}/api/student/hub/${encodeURIComponent(studentId)}`);
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "الرقم الجامعي غير مسجل في المنظومة");
+  if (!res.ok) throw new Error(data.error || (lang === "en" ? "Student ID not found" : "الرقم الجامعي غير مسجل في المنظومة"));
   hubData = data;
   localStorage.setItem("muc_csai_locked_sid", studentId);
   localStorage.setItem("muc_student_id", studentId);
@@ -235,25 +496,19 @@ function getStats() {
       if (q.status === "submitted") doneQz++;
     }
   }
-  return {
-    coursesCount: courses.length,
-    overallPct: ses > 0 ? Math.round((att / ses) * 100) : 100,
-    openQz,
-    doneQz
-  };
+  return { coursesCount: courses.length, overallPct: ses > 0 ? Math.round((att / ses) * 100) : 100, openQz, doneQz };
 }
 
 function getActionItems() {
   const rows = [];
-  const courses = (hubData && hubData.courses) || [];
-  for (const c of courses) {
+  for (const c of (hubData && hubData.courses) || []) {
     if (c.attendance && c.attendance.activeSession && c.attendance.activeSession.status !== "present") {
       rows.push({
         id: `live_${c.id}`,
-        title: `محاضرة مفتوحة في ${c.courseName}`,
-        sub: "سجّل حضورك قبل إغلاق الجلسة",
+        title: lang === "en" ? `Live session in ${c.courseName}` : `محاضرة مفتوحة في ${c.courseName}`,
+        sub: lang === "en" ? "Record attendance before the session closes" : "سجّل حضورك قبل إغلاق الجلسة",
         status: "ok",
-        tag: "مفتوحة",
+        tag: lang === "en" ? "Open" : "مفتوحة",
         action: () => startAttendanceFlow(c)
       });
     }
@@ -261,10 +516,10 @@ function getActionItems() {
       if (q.status === "active") {
         rows.push({
           id: `quiz_${q.id}`,
-          title: `اختبار متاح: ${q.title}`,
-          sub: `${c.courseName} · ${q.durationMinutes} دقيقة`,
+          title: lang === "en" ? `Quiz open: ${q.title}` : `اختبار متاح: ${q.title}`,
+          sub: `${c.courseName} · ${q.durationMinutes} ${lang === "en" ? "min" : "دقيقة"}`,
           status: "primary",
-          tag: "متاح",
+          tag: lang === "en" ? "Open" : "متاح",
           action: () => openQuizPreStart(q, c)
         });
       }
@@ -272,10 +527,10 @@ function getActionItems() {
     if (c.attendance && c.attendance.totalSessions > 0 && c.attendance.percentage < 75) {
       rows.push({
         id: `low_${c.id}`,
-        title: `نسبة حضورك في ${c.courseName} هي ${c.attendance.percentage}%`,
-        sub: "أقل من الحد الأدنى المطلوب 75%",
+        title: lang === "en" ? `Attendance in ${c.courseName} is ${c.attendance.percentage}%` : `نسبة حضورك في ${c.courseName} هي ${c.attendance.percentage}%`,
+        sub: lang === "en" ? "Below the required 75% minimum" : "أقل من الحد الأدنى المطلوب 75%",
         status: "danger",
-        tag: "تنبيه",
+        tag: lang === "en" ? "Alert" : "تنبيه",
         action: () => { historyCourseId = c.id; navigate("history"); }
       });
     }
@@ -284,18 +539,16 @@ function getActionItems() {
 }
 
 function getAllUpdates() {
-  const items = [];
-  const courses = (hubData && hubData.courses) || [];
-  for (const a of getActionItems()) items.push(a);
-  for (const c of courses) {
+  const items = [...getActionItems()];
+  for (const c of (hubData && hubData.courses) || []) {
     for (const q of c.quizzes || []) {
       if (q.submission && q.submission.showScore) {
         items.push({
           id: `grade_${q.id}`,
-          title: `ظهرت نتيجة ${q.title}`,
-          sub: `${c.courseName} · الدرجة ${q.submission.score} من ${q.submission.totalMarks}`,
+          title: lang === "en" ? `Score released: ${q.title}` : `ظهرت نتيجة ${q.title}`,
+          sub: `${c.courseName} · ${q.submission.score} / ${q.submission.totalMarks}`,
           status: "ok",
-          tag: "نتيجة",
+          tag: lang === "en" ? "Grade" : "نتيجة",
           action: () => openCourse(c.id, "grades")
         });
       }
@@ -306,7 +559,7 @@ function getAllUpdates() {
         title: m.title,
         sub: `${c.courseName}${m.createdAt ? ` · ${formatShortDate(m.createdAt)}` : ""}`,
         status: "",
-        tag: "ملف",
+        tag: lang === "en" ? "File" : "ملف",
         action: () => window.open(m.fileUrl, "_blank", "noopener")
       });
     }
@@ -362,33 +615,83 @@ function startAttendanceFlow(course = null, prefill = {}) {
 }
 
 // =========================================================
-// BOTTOM NAVIGATION (5 flat tabs, 56px + safe area)
+// SHELL WRAPPER (Desktop Sidebar + Main + Mobile Bottom Nav)
 // =========================================================
-function bottomNavHtml(active) {
-  const tabs = [
-    { key: "home", label: "الرئيسية", ic: IC.home(24) },
-    { key: "courses", label: "المقررات", ic: IC.book(24) },
-    { key: "attend", label: "الحضور", ic: IC.scan(24) },
-    { key: "schedule", label: "الجدول", ic: IC.calendar(24) },
-    { key: "profile", label: "حسابي", ic: IC.user(24) }
-  ];
-  return `
-    <nav class="bottom-nav" aria-label="التنقل الرئيسي">
-      ${tabs.map((tb) => `
-        <button type="button" class="bnav-tab ${active === tb.key ? "active" : ""}" data-tab="${tb.key}">
-          ${tb.ic}
-          <span>${tb.label}</span>
-        </button>`).join("")}
-    </nav>`;
-}
+function mountShell(activeNavKey, innerScreenHtml) {
+  const root = document.getElementById("app");
+  root.className = "app-root has-nav";
 
-function bindBottomNav(root) {
-  root.querySelectorAll(".bnav-tab").forEach((b) => {
+  const sidebarItems = [
+    { key: "home", label: t("home"), ic: IC.home(20) },
+    { key: "courses", label: t("courses"), ic: IC.book(20) },
+    { key: "attend", label: t("attend"), ic: IC.scan(20) },
+    { key: "schedule", label: t("schedule"), ic: IC.calendar(20) },
+    { key: "quizzes", label: t("quizzes"), ic: IC.clipboard(20) },
+    { key: "grades", label: t("grades"), ic: IC.chart(20) },
+    { key: "profile", label: t("profile"), ic: IC.user(20) }
+  ];
+
+  const bottomTabs = [
+    { key: "home", label: t("home"), ic: IC.home(24) },
+    { key: "courses", label: t("courses"), ic: IC.book(24) },
+    { key: "attend", label: t("attend"), ic: IC.scan(24) },
+    { key: "schedule", label: t("schedule"), ic: IC.calendar(24) },
+    { key: "profile", label: t("profile"), ic: IC.user(24) }
+  ];
+
+  root.innerHTML = `
+    <aside class="desktop-sidebar">
+      <div class="sb-brand">
+        <img src="./logo.png" alt="MUC" />
+        <div style="min-width:0;">
+          <div class="t-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t("portalTitle")}</div>
+          <div class="t-label" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(hubData.student.id)}</div>
+        </div>
+      </div>
+
+      <nav class="sb-nav">
+        ${sidebarItems.map((it) => `
+          <button type="button" class="sb-link ${activeNavKey === it.key ? "active" : ""}" data-nav="${it.key}">
+            ${it.ic}<span>${it.label}</span>
+          </button>`).join("")}
+      </nav>
+
+      <div class="sb-footer">
+        <div class="sb-controls">
+          <button type="button" id="sb-theme-btn" class="btn btn-secondary btn-sm">
+            ${darkMode ? IC.sun(20) : IC.moon(20)}
+          </button>
+          <button type="button" id="sb-lang-btn" class="btn btn-secondary btn-sm">
+            ${lang === "ar" ? "English" : "العربية"}
+          </button>
+        </div>
+        <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      ${innerScreenHtml}
+    </div>
+
+    <nav class="bottom-nav">
+      ${bottomTabs.map((tb) => `
+        <button type="button" class="bnav-tab ${activeNavKey === tb.key ? "active" : ""}" data-nav="${tb.key}">
+          ${tb.ic}<span>${tb.label}</span>
+        </button>`).join("")}
+    </nav>
+  `;
+
+  root.querySelectorAll("[data-nav]").forEach((b) => {
     b.onclick = () => {
-      if (b.dataset.tab === "attend") startAttendanceFlow(null);
-      else navigate(b.dataset.tab);
+      if (b.dataset.nav === "attend") startAttendanceFlow(null);
+      else navigate(b.dataset.nav);
     };
   });
+  const thBtn = document.getElementById("sb-theme-btn");
+  if (thBtn) thBtn.onclick = toggleDarkMode;
+  const lgBtn = document.getElementById("sb-lang-btn");
+  if (lgBtn) lgBtn.onclick = toggleLang;
+  return root;
 }
 
 // =========================================================
@@ -396,42 +699,54 @@ function bindBottomNav(root) {
 // =========================================================
 function renderLogin(errMsg = "") {
   const root = document.getElementById("app");
+  root.className = "app-root";
   root.innerHTML = `
-    <main class="screen" style="justify-content:center;padding-bottom:32px;">
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <h1 class="t-screen">بوابة الطالب</h1>
-        <p class="t-sub">جامعة مايو بالقاهرة · كلية الحاسبات والذكاء الاصطناعي</p>
+    <main class="login-shell">
+      <div class="screen-head" style="align-items:center;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <img src="./logo.png" alt="MUC" style="width:40px;height:40px;object-fit:contain;border-radius:10px;background:#FFFFFF;padding:2px;border:1px solid var(--border);" />
+          <div>
+            <h1 class="t-section">${t("portalTitle")}</h1>
+            <p class="t-label">${t("uniLine")}</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button id="lg-theme" type="button" class="icon-btn">${darkMode ? IC.sun(20) : IC.moon(20)}</button>
+          <button id="lg-lang" type="button" class="btn btn-secondary btn-sm">${lang === "ar" ? "English" : "العربية"}</button>
+        </div>
       </div>
 
       <div class="card" style="gap:16px;">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h2 class="t-section">تسجيل الدخول</h2>
-          <p class="t-sub">أدخل الرقم الجامعي المدون على بطاقة الطالب.</p>
+          <h2 class="t-section">${t("signIn")}</h2>
+          <p class="t-sub">${t("signInSub")}</p>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <label for="sid-input" class="t-label">الرقم الجامعي</label>
+          <label for="sid-input" class="t-label">${t("studentId")}</label>
           <input id="sid-input" class="input" type="text" inputmode="numeric" dir="ltr" placeholder="25120905" />
         </div>
 
         ${errMsg ? `<div class="notice-box danger">${esc(errMsg)}</div>` : ""}
 
-        <button id="sid-submit" type="button" class="btn btn-primary btn-full">تسجيل الدخول</button>
-
-        <p class="t-label">يتم ربط الرقم الجامعي بهذا الجهاز تلقائياً لحماية سجل الحضور والاختبارات.</p>
+        <button id="sid-submit" type="button" class="btn btn-primary btn-full">${t("signIn")}</button>
+        <p class="t-label">${t("deviceNote")}</p>
       </div>
 
-      <p class="t-label" style="text-align:center;">كلية الهندسة · جامعة مايو بالقاهرة</p>
+      <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
     </main>
   `;
+
+  document.getElementById("lg-theme").onclick = toggleDarkMode;
+  document.getElementById("lg-lang").onclick = toggleLang;
 
   const inp = document.getElementById("sid-input");
   const btn = document.getElementById("sid-submit");
   const go = async () => {
     const sid = (inp.value || "").replace(/\D/g, "").trim();
-    if (!/^\d{5,12}$/.test(sid)) return renderLogin("أدخل رقماً جامعياً صحيحاً بالأرقام فقط.");
+    if (!/^\d{5,12}$/.test(sid)) return renderLogin(lang === "en" ? "Enter a valid numeric Student ID." : "أدخل رقماً جامعياً صحيحاً بالأرقام فقط.");
     btn.disabled = true;
-    btn.textContent = "جاري التحقق...";
+    btn.textContent = t("verifying");
     try {
       await fetchHub(sid);
       route = "home";
@@ -446,10 +761,9 @@ function renderLogin(errMsg = "") {
 }
 
 // =========================================================
-// SCREEN 1: HOME (Strict 4-part hierarchy)
+// SCREEN 1: HOME
 // =========================================================
 function renderHome() {
-  const root = document.getElementById("app");
   const { student, courses } = hubData;
   const stats = getStats();
   const actions = getActionItems();
@@ -461,103 +775,103 @@ function renderHome() {
   const priorityCourse = liveCourse || todayCourses[0] || courses[0] || null;
   const isLive = Boolean(liveCourse);
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
-      <!-- 1. Screen Title + Context Line -->
       <header class="screen-head">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">مرحباً، ${esc(student.name.split(/\s+/)[0])}</h1>
-          <p class="t-sub">${formatArabicDate()}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""}</p>
+          <h1 class="t-screen">${t("hello")} ${esc(student.name.split(/\s+/)[0])}</h1>
+          <p class="t-sub">${formatFullDate()}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""}</p>
         </div>
-        <button id="btn-notifs" type="button" class="icon-btn" aria-label="الإشعارات">
+        <button id="btn-notifs" type="button" class="icon-btn" aria-label="${t("notifications")}">
           ${IC.bell(20)}
           ${unread ? `<span class="dot-indicator"></span>` : ""}
         </button>
       </header>
 
-      <!-- 2. Priority Card (1 most important item, 1 primary action) -->
-      <section class="card">
-        <div class="section-head">
-          <span class="t-label">${isLive ? "محاضرة مفتوحة الآن" : "المقرر الحالي"}</span>
-          ${priorityCourse ? `<span class="status-chip ${isLive ? "ok" : ""}">${esc(priorityCourse.courseCode)}</span>` : ""}
-        </div>
-        ${priorityCourse ? `
-          <div style="display:flex;flex-direction:column;gap:4px;">
-            <h2 class="t-section">${esc(priorityCourse.courseName)}</h2>
-            <p class="t-sub">${esc(priorityCourse.doctorName)} · الحضور ${priorityCourse.attendance.percentage}%</p>
-          </div>` : `
-          <p class="t-sub">لا توجد مقررات مسجلة على حسابك بعد.</p>`}
-        <button id="home-primary-cta" type="button" class="btn btn-primary btn-full">سجّل الحضور</button>
-      </section>
+      <div class="home-layout">
+        <div style="display:flex;flex-direction:column;gap:24px;">
+          <!-- Priority Card -->
+          <section class="card">
+            <div class="section-head">
+              <span class="t-label">${isLive ? t("liveSession") : t("currentCourse")}</span>
+              ${priorityCourse ? `<span class="status-chip ${isLive ? "ok" : ""}">${esc(priorityCourse.courseCode)}</span>` : ""}
+            </div>
+            ${priorityCourse ? `
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <h2 class="t-section">${esc(priorityCourse.courseName)}</h2>
+                <p class="t-sub">${esc(priorityCourse.doctorName)} · ${t("attend")} ${priorityCourse.attendance.percentage}%</p>
+              </div>` : `<p class="t-sub">${t("noCourses")}</p>`}
+            <button id="home-primary-cta" type="button" class="btn btn-primary btn-full">${t("recordAttendance")}</button>
+          </section>
 
-      <!-- 3. "محتاج منك" — max 3 rows, 2 lines each -->
-      <section class="section-block">
-        <div class="section-head">
-          <h2 class="t-section">محتاج منك</h2>
-          <button id="home-see-all" type="button" class="btn-link">عرض الكل</button>
+          <!-- Needs Attention (max 3 rows, 2 lines each) -->
+          <section class="section-block">
+            <div class="section-head">
+              <h2 class="t-section">${t("needsAttention")}</h2>
+              <button id="home-see-all" type="button" class="btn-link">${t("seeAll")}</button>
+            </div>
+            ${actions.length === 0 ? `<div class="card"><p class="t-sub">${t("noUrgent")}</p></div>` : `
+              <div class="list-card">
+                ${actions.slice(0, 3).map((item, idx) => `
+                  <button type="button" class="list-row home-act" data-idx="${idx}">
+                    <div class="row-main">
+                      <span class="row-line-1">${esc(item.title)}</span>
+                      <span class="row-line-2">${esc(item.sub)}</span>
+                    </div>
+                    <span class="status-chip ${item.status}">${esc(item.tag)}</span>
+                  </button>`).join("")}
+              </div>`}
+          </section>
         </div>
-        ${actions.length === 0 ? `
-          <div class="card">
-            <p class="t-sub">لا توجد مهام عاجلة الآن.</p>
-          </div>` : `
-          <div class="list-card">
-            ${actions.slice(0, 3).map((item, idx) => `
-              <button type="button" class="list-row home-act" data-idx="${idx}">
+
+        <div style="display:flex;flex-direction:column;gap:24px;">
+          <section class="section-block">
+            <h2 class="t-section">${t("academicSummary")}</h2>
+            <div class="metrics-bar">
+              <div class="metric-cell">
+                <span class="metric-val">${stats.overallPct}%</span>
+                <span class="metric-lbl">${t("overallAtt")}</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-val">${stats.coursesCount}</span>
+                <span class="metric-lbl">${t("enrolled")}</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-val">${stats.openQz}</span>
+                <span class="metric-lbl">${t("openQuizzes")}</span>
+              </div>
+            </div>
+
+            <div class="list-card">
+              <button type="button" class="list-row" id="go-quizzes">
                 <div class="row-main">
-                  <span class="row-line-1">${esc(item.title)}</span>
-                  <span class="row-line-2">${esc(item.sub)}</span>
+                  <span class="row-line-1">${t("onlineQuizzes")}</span>
+                  <span class="row-line-2">${t("active")} ${stats.openQz} · ${t("done")} ${stats.doneQz}</span>
                 </div>
-                <span class="status-chip ${item.status}">${esc(item.tag)}</span>
-              </button>`).join("")}
-          </div>`}
-      </section>
-
-      <!-- 4. Detailed Summary Below -->
-      <section class="section-block">
-        <h2 class="t-section">ملخصك الأكاديمي</h2>
-        <div class="metrics-bar">
-          <div class="metric-cell">
-            <span class="metric-val">${stats.overallPct}%</span>
-            <span class="metric-lbl">الحضور الكلي</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-val">${stats.coursesCount}</span>
-            <span class="metric-lbl">المقررات</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-val">${stats.openQz}</span>
-            <span class="metric-lbl">اختبارات متاحة</span>
-          </div>
+                ${IC.chevNext(20)}
+              </button>
+              <button type="button" class="list-row" id="go-grades">
+                <div class="row-main">
+                  <span class="row-line-1">${t("gradesReport")}</span>
+                  <span class="row-line-2">${t("gradesSub")}</span>
+                </div>
+                ${IC.chevNext(20)}
+              </button>
+              <button type="button" class="list-row" id="go-history">
+                <div class="row-main">
+                  <span class="row-line-1">${t("history")}</span>
+                  <span class="row-line-2">${t("historySub")}</span>
+                </div>
+                ${IC.chevNext(20)}
+              </button>
+            </div>
+          </section>
         </div>
-
-        <div class="list-card">
-          <button type="button" class="list-row" id="go-quizzes">
-            <div class="row-main">
-              <span class="row-line-1">الاختبارات الإلكترونية</span>
-              <span class="row-line-2">متاح الآن ${stats.openQz} · مكتمل ${stats.doneQz}</span>
-            </div>
-            ${IC.chevLeft(20)}
-          </button>
-          <button type="button" class="list-row" id="go-grades">
-            <div class="row-main">
-              <span class="row-line-1">كشف الدرجات</span>
-              <span class="row-line-2">درجات الاختبارات وأعمال السنة</span>
-            </div>
-            ${IC.chevLeft(20)}
-          </button>
-          <button type="button" class="list-row" id="go-history">
-            <div class="row-main">
-              <span class="row-line-1">سجل الحضور</span>
-              <span class="row-line-2">تفاصيل المحاضرات ونسب الغياب</span>
-            </div>
-            ${IC.chevLeft(20)}
-          </button>
-        </div>
-      </section>
+      </div>
     </main>
-    ${bottomNavHtml("home")}
   `;
 
+  const root = mountShell("home", html);
   document.getElementById("btn-notifs").onclick = () => navigate("notifications");
   document.getElementById("home-primary-cta").onclick = () => startAttendanceFlow(liveCourse || priorityCourse);
   document.getElementById("home-see-all").onclick = () => navigate("notifications");
@@ -567,14 +881,12 @@ function renderHome() {
   root.querySelectorAll(".home-act").forEach((b) => {
     b.onclick = () => { const it = actions[Number(b.dataset.idx)]; if (it && it.action) it.action(); };
   });
-  bindBottomNav(root);
 }
 
 // =========================================================
-// SCREEN 2: COURSES (Clean white cards, 1px border, zero colored banners)
+// SCREEN 2: COURSES (Matte LMS Color Covers + Grid/List + Desktop Multi-Col)
 // =========================================================
 function renderCourses() {
-  const root = document.getElementById("app");
   const all = (hubData && hubData.courses) || [];
   const q = courseSearch.trim().toLowerCase();
 
@@ -586,70 +898,95 @@ function renderCourses() {
     return true;
   });
 
-  const lowCount = all.filter((c) => c.attendance.totalSessions > 0 && c.attendance.percentage < 75).length;
-
-  root.innerHTML = `
+  const html = `
     <main class="screen">
-      <!-- 1. Title + Context -->
       <header class="screen-head">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">المقررات</h1>
-          <p class="t-sub">${all.length} مقرر مسجل${lowCount > 0 ? ` · ${lowCount} يحتاج متابعة حضور` : ""}</p>
+          <h1 class="t-screen">${t("courses")}</h1>
+          <p class="t-sub">${all.length} ${t("courses")}</p>
         </div>
-        <button id="c-refresh" type="button" class="icon-btn" aria-label="تحديث">${IC.refresh(20)}</button>
+        <div class="head-actions">
+          <button id="c-view-grid" type="button" class="icon-btn ${courseLayout === "grid" ? "active" : ""}" aria-label="Grid">${IC.grid(20)}</button>
+          <button id="c-view-list" type="button" class="icon-btn ${courseLayout === "list" ? "active" : ""}" aria-label="List">${IC.list(20)}</button>
+          <button id="c-refresh" type="button" class="icon-btn" aria-label="Refresh">${IC.refresh(20)}</button>
+        </div>
       </header>
 
-      <!-- Search & Filter Chips -->
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        <div class="search-wrap">
+      <div class="toolbar-flex">
+        <div class="search-wrap" style="min-width:240px;">
           ${IC.search(20)}
-          <input id="c-search" class="input" type="text" value="${esc(courseSearch)}" placeholder="ابحث باسم المقرر أو الكود" />
+          <input id="c-search" class="input" type="text" value="${esc(courseSearch)}" placeholder="${t("searchCourses")}" />
         </div>
         <div class="chips-row">
-          <button type="button" class="chip ${courseFilter === "all" ? "active" : ""}" data-cf="all">الكل</button>
-          <button type="button" class="chip ${courseFilter === "low" ? "active" : ""}" data-cf="low">نقص حضور</button>
-          <button type="button" class="chip ${courseFilter === "live" ? "active" : ""}" data-cf="live">مفتوحة الآن</button>
-          <button type="button" class="chip ${courseFilter === "quiz" ? "active" : ""}" data-cf="quiz">اختبار متاح</button>
+          <button type="button" class="chip ${courseFilter === "all" ? "active" : ""}" data-cf="all">${t("all")}</button>
+          <button type="button" class="chip ${courseFilter === "low" ? "active" : ""}" data-cf="low">${t("lowAtt")}</button>
+          <button type="button" class="chip ${courseFilter === "live" ? "active" : ""}" data-cf="live">${t("liveNow")}</button>
+          <button type="button" class="chip ${courseFilter === "quiz" ? "active" : ""}" data-cf="quiz">${t("hasQuiz")}</button>
         </div>
       </div>
 
-      <!-- Courses List -->
-      <section class="section-block">
-        ${filtered.length === 0 ? `
-          <div class="card">
-            <p class="t-sub">لا توجد مقررات مطابقة للبحث الحالي.</p>
-          </div>` : filtered.map((c) => {
+      ${filtered.length === 0 ? `<div class="card"><p class="t-sub">${t("noMatchingCourses")}</p></div>` :
+        courseLayout === "grid" ? `
+        <section class="courses-grid">
+          ${filtered.map((c) => {
+            const cov = getCourseCover(c.id + c.courseCode);
             const pct = c.attendance.percentage;
             const low = c.attendance.totalSessions > 0 && pct < 75;
-            const dayLbl = getCourseDayLabel(c);
             return `
-              <div class="card open-course-card" data-cid="${esc(c.id)}" style="cursor:pointer;">
-                <div class="section-head">
-                  <span class="status-chip">${esc(c.courseCode)}</span>
-                  <span class="status-chip ${low ? "danger" : "ok"}">${pct}% حضور</span>
+              <article class="course-card open-course-card" data-cid="${esc(c.id)}">
+                <div class="course-cover" style="background:${cov.color};">
+                  ${coverPatternSvg(cov.pat)}
+                  <div class="section-head">
+                    <span class="cover-code">${esc(c.courseCode)}</span>
+                    ${c.attendance.activeSession ? `<span class="cover-code">${t("liveNow")}</span>` : ""}
+                  </div>
+                  <span style="font-size:12px;color:#FFFFFF;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.doctorName)}</span>
                 </div>
-                <div style="display:flex;flex-direction:column;gap:4px;">
-                  <h2 class="t-title">${esc(c.courseName)}</h2>
-                  <p class="t-sub">${esc(c.doctorName)} · ${esc(dayLbl)}</p>
+                <div class="course-body">
+                  <div style="display:flex;flex-direction:column;gap:4px;">
+                    <h2 class="t-title">${esc(c.courseName)}</h2>
+                    <p class="t-sub">${esc(getCourseDayLabel(c))}</p>
+                  </div>
+                  <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
+                    <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${pct}%;"></div></div>
+                    <div class="kv-row">
+                      <span class="t-label">${c.materials.length} ${lang === "en" ? "files" : "ملف"} · ${c.quizzes.length} ${t("quizzes")}</span>
+                      <span class="status-chip ${low ? "danger" : "ok"}">${pct}%</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="bar-track">
-                  <div class="bar-fill ${low ? "danger" : "ok"}" style="width:${pct}%;"></div>
+              </article>`;
+          }).join("")}
+        </section>` : `
+        <section class="courses-list">
+          ${filtered.map((c) => {
+            const cov = getCourseCover(c.id + c.courseCode);
+            const pct = c.attendance.percentage;
+            const low = c.attendance.totalSessions > 0 && pct < 75;
+            return `
+              <div class="course-list-item open-course-card" data-cid="${esc(c.id)}">
+                <div class="course-list-badge" style="background:${cov.color};">
+                  ${coverPatternSvg(cov.pat)}
+                  <span style="position:relative;z-index:1;">${esc(c.courseCode)}</span>
                 </div>
-                <div class="kv-row">
-                  <span class="t-label">${c.materials.length} ملف · ${c.quizzes.length} اختبار</span>
-                  <span class="t-label">${c.attendance.attendedCount} من ${c.attendance.totalSessions} جلسة</span>
+                <div class="row-main">
+                  <span class="t-title">${esc(c.courseName)}</span>
+                  <span class="t-sub">${esc(c.doctorName)} · ${esc(getCourseDayLabel(c))}</span>
                 </div>
+                <span class="status-chip ${low ? "danger" : "ok"}">${pct}%</span>
               </div>`;
           }).join("")}
-      </section>
+        </section>`}
     </main>
-    ${bottomNavHtml("courses")}
   `;
 
+  const root = mountShell("courses", html);
+  document.getElementById("c-view-grid").onclick = () => { courseLayout = "grid"; renderCourses(); };
+  document.getElementById("c-view-list").onclick = () => { courseLayout = "list"; renderCourses(); };
   document.getElementById("c-refresh").onclick = async () => {
     await fetchHub(hubData.student.id).catch(() => {});
     renderCourses();
-    showToast("تم تحديث قائمة المقررات");
+    showToast(lang === "en" ? "Courses updated" : "تم تحديث قائمة المقررات");
   };
   const sInp = document.getElementById("c-search");
   sInp.oninput = (e) => {
@@ -658,25 +995,20 @@ function renderCourses() {
     const again = document.getElementById("c-search");
     if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
   };
-  root.querySelectorAll("[data-cf]").forEach((b) => {
-    b.onclick = () => { courseFilter = b.dataset.cf; renderCourses(); };
-  });
-  root.querySelectorAll(".open-course-card").forEach((el) => {
-    el.onclick = () => openCourse(el.dataset.cid, "overview");
-  });
-  bindBottomNav(root);
+  root.querySelectorAll("[data-cf]").forEach((b) => { b.onclick = () => { courseFilter = b.dataset.cf; renderCourses(); }; });
+  root.querySelectorAll(".open-course-card").forEach((el) => { el.onclick = () => openCourse(el.dataset.cid, "overview"); });
 }
 
 // =========================================================
-// SCREEN 3: COURSE DETAIL (Dynamic doctor sections + overview + grades)
+// SCREEN 3: COURSE DETAIL (Matte LMS Header + 2-Col Desktop Layout)
 // =========================================================
 function getCourseSections(course) {
   if (Array.isArray(course.sections) && course.sections.length) return course.sections;
   return [
-    { id: "lectures", title: "المحاضرات", sectionType: "lectures" },
-    { id: "sheets", title: "الشيتات", sectionType: "sheets" },
-    { id: "assignments", title: "الواجبات", sectionType: "assignments" },
-    { id: "quizzes", title: "الاختبارات", sectionType: "quizzes" }
+    { id: "lectures", title: "Lectures", sectionType: "lectures" },
+    { id: "sheets", title: "Sheets", sectionType: "sheets" },
+    { id: "assignments", title: "Assignments", sectionType: "assignments" },
+    { id: "quizzes", title: "Online Quizzes", sectionType: "quizzes" }
   ];
 }
 
@@ -694,13 +1026,8 @@ function getSectionItems(course, sec) {
 }
 
 function localizeSectionTitle(sec) {
-  const map = {
-    general: "عام",
-    lectures: "المحاضرات",
-    sheets: "الشيتات",
-    assignments: "الواجبات",
-    quizzes: "الاختبارات"
-  };
+  if (lang === "en") return sec.title;
+  const map = { general: "عام", lectures: "المحاضرات", sheets: "الشيتات", assignments: "الواجبات", quizzes: "الاختبارات" };
   if (sec.sectionType && map[sec.sectionType] && /^(General|Lectures|Sheets|Assignments|Online Quizzes)$/i.test(String(sec.title || "").trim())) {
     return map[sec.sectionType];
   }
@@ -708,57 +1035,32 @@ function localizeSectionTitle(sec) {
 }
 
 function renderCourseDetail() {
-  const root = document.getElementById("app");
   const course = (hubData.courses || []).find((c) => c.id === selectedCourseId);
   if (!course) return navigate("courses");
 
+  const cov = getCourseCover(course.id + course.courseCode);
   const att = course.attendance;
   const low = att.totalSessions > 0 && att.percentage < 75;
   const sections = getCourseSections(course);
   const tabs = [
-    { key: "overview", label: "نظرة عامة" },
-    ...sections.filter((s) => s.sectionType !== "general").map((s) => ({
-      key: `sec:${s.id}`,
-      label: localizeSectionTitle(s),
-      sec: s
-    })),
-    { key: "grades", label: "الدرجات" }
+    { key: "overview", label: t("overview") },
+    ...sections.filter((s) => s.sectionType !== "general").map((s) => ({ key: `sec:${s.id}`, label: localizeSectionTitle(s), sec: s })),
+    { key: "grades", label: t("grades") }
   ];
 
-  let tabContent = "";
-
+  let mainContent = "";
   if (courseTab === "overview") {
-    const latest = (course.materials || []).slice(0, 3);
-    tabContent = `
-      <!-- Priority Card -->
-      <section class="card">
-        <div class="section-head">
-          <span class="t-label">نسبة الحضور في المقرر</span>
-          <span class="status-chip ${low ? "danger" : "ok"}">${att.percentage}%</span>
-        </div>
-        <div class="bar-track">
-          <div class="bar-fill ${low ? "danger" : "ok"}" style="width:${att.percentage}%;"></div>
-        </div>
-        <p class="t-sub">حضرت ${att.attendedCount} من ${att.totalSessions} جلسة · ${low ? "تحت الحد الأدنى 75%" : "فوق الحد الأدنى 75%"}</p>
-        <button id="cd-attend" type="button" class="btn btn-primary btn-full">سجّل الحضور</button>
-      </section>
-
-      <!-- Recent Files (max 3 rows, 2 lines each) -->
+    const latest = (course.materials || []).slice(0, 5);
+    mainContent = `
       <section class="section-block">
-        <div class="section-head">
-          <h2 class="t-section">أحدث الملفات</h2>
-          <button id="cd-history" type="button" class="btn-link">سجل الحضور</button>
-        </div>
-        ${latest.length === 0 ? `
-          <div class="card">
-            <p class="t-sub">لم يتم رفع ملفات لهذا المقرر بعد.</p>
-          </div>` : `
+        <h2 class="t-section">${t("latestFiles")}</h2>
+        ${latest.length === 0 ? `<div class="card"><p class="t-sub">${t("noFilesYet")}</p></div>` : `
           <div class="list-card">
             ${latest.map((m) => `
               <a class="list-row" href="${esc(m.fileUrl)}" target="_blank" rel="noopener">
                 <div class="row-main">
                   <span class="row-line-1">${esc(m.title)}</span>
-                  <span class="row-line-2">${m.createdAt ? formatShortDate(m.createdAt) : "ملف دراسي"}</span>
+                  <span class="row-line-2">${m.createdAt ? formatShortDate(m.createdAt) : ""}</span>
                 </div>
                 ${IC.download(20)}
               </a>`).join("")}
@@ -768,19 +1070,16 @@ function renderCourseDetail() {
     const manual = (course.grades && course.grades.items) || [];
     const syncedIds = new Set(manual.map((g) => g.quizId).filter(Boolean));
     const quizExtra = (course.quizzes || []).filter((q) => q.submission && !syncedIds.has(q.id));
-    tabContent = `
+    mainContent = `
       <section class="section-block">
-        <h2 class="t-section">درجات المقرر</h2>
-        ${manual.length === 0 && quizExtra.length === 0 ? `
-          <div class="card">
-            <p class="t-sub">لا توجد درجات منشورة لهذا المقرر حتى الآن.</p>
-          </div>` : `
+        <h2 class="t-section">${t("grades")}</h2>
+        ${manual.length === 0 && quizExtra.length === 0 ? `<div class="card"><p class="t-sub">${t("noGradesYet")}</p></div>` : `
           <div class="list-card">
             ${manual.map((g) => `
               <div class="list-row static">
                 <div class="row-main">
                   <span class="row-line-1">${esc(g.label)}</span>
-                  <span class="row-line-2">كشف الدرجات</span>
+                  <span class="row-line-2">${t("gradesReport")}</span>
                 </div>
                 <span class="t-title">${esc(g.value)}</span>
               </div>`).join("")}
@@ -788,41 +1087,36 @@ function renderCourseDetail() {
               <div class="list-row static">
                 <div class="row-main">
                   <span class="row-line-1">${esc(q.title)}</span>
-                  <span class="row-line-2">اختبار إلكتروني</span>
+                  <span class="row-line-2">${t("onlineQuizzes")}</span>
                 </div>
-                <span class="t-title">${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : "قيد المراجعة"}</span>
+                <span class="t-title">${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</span>
               </div>`).join("")}
           </div>`}
       </section>`;
   } else if (courseTab.startsWith("sec:")) {
     const sec = sections.find((s) => s.id === courseTab.slice(4));
     const items = sec ? getSectionItems(course, sec) : [];
-
     if (sec && sec.sectionType === "quizzes") {
-      tabContent = `
+      mainContent = `
         <section class="section-block">
-          <h2 class="t-section">الاختبارات</h2>
-          ${items.length === 0 ? `
-            <div class="card"><p class="t-sub">لا توجد اختبارات منشورة في هذا المقرر حالياً.</p></div>` :
+          <h2 class="t-section">${t("quizzes")}</h2>
+          ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noQuizzesYet")}</p></div>` :
             items.map((q) => renderQuizCard(q, course)).join("")}
         </section>`;
     } else {
-      tabContent = `
+      mainContent = `
         <section class="section-block">
           <div class="section-head">
-            <h2 class="t-section">${esc(sec ? localizeSectionTitle(sec) : "الملفات")}</h2>
-            <span class="t-label">${items.length} ملف</span>
+            <h2 class="t-section">${esc(sec ? localizeSectionTitle(sec) : "")}</h2>
+            <span class="t-label">${items.length}</span>
           </div>
-          ${items.length === 0 ? `
-            <div class="card">
-              <p class="t-sub">لم يضف الدكتور ملفات في هذا القسم بعد.</p>
-            </div>` : `
+          ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noSectionFiles")}</p></div>` : `
             <div class="list-card">
               ${items.map((m) => `
                 <a class="list-row" href="${esc(m.fileUrl)}" target="_blank" rel="noopener">
                   <div class="row-main">
                     <span class="row-line-1">${esc(m.title)}</span>
-                    <span class="row-line-2">${m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "فتح الملف")}</span>
+                    <span class="row-line-2">${m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "")}</span>
                   </div>
                   ${IC.download(20)}
                 </a>`).join("")}
@@ -831,40 +1125,48 @@ function renderCourseDetail() {
     }
   }
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
-      <header class="screen-head">
-        <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
-          <button id="cd-back" type="button" class="icon-btn" aria-label="رجوع">${IC.chevRight(20)}</button>
-          <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
-            <h1 class="t-screen" style="font-size:20px;">${esc(course.courseName)}</h1>
-            <p class="t-sub">${esc(course.doctorName)} · ${esc(course.courseCode)}</p>
-          </div>
+      <div class="course-cover-lg" style="background:${cov.color};">
+        ${coverPatternSvg(cov.pat)}
+        <div class="section-head">
+          <button id="cd-back" type="button" class="icon-btn" style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.28);color:#FFFFFF;">${IC.chevBack(20)}</button>
+          <span class="cover-code">${esc(course.courseCode)}</span>
         </div>
-      </header>
-
-      <div class="tabs-strip">
-        ${tabs.map((tb) => `
-          <button type="button" class="tab-item ${courseTab === tb.key ? "active" : ""}" data-ct="${esc(tb.key)}">${esc(tb.label)}</button>`).join("")}
+        <h1 class="t-screen" style="color:#FFFFFF;font-size:24px;">${esc(course.courseName)}</h1>
+        <p style="margin:0;font-size:14px;color:rgba(255,255,255,0.88);">${esc(course.doctorName)} · ${esc(getCourseDayLabel(course))}</p>
       </div>
 
-      ${tabContent}
+      <div class="tabs-strip">
+        ${tabs.map((tb) => `<button type="button" class="tab-item ${courseTab === tb.key ? "active" : ""}" data-ct="${esc(tb.key)}">${esc(tb.label)}</button>`).join("")}
+      </div>
+
+      <div class="course-detail-layout">
+        <div>${mainContent}</div>
+        <aside class="card">
+          <div class="section-head">
+            <span class="t-label">${t("attend")}</span>
+            <span class="status-chip ${low ? "danger" : "ok"}">${att.percentage}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${att.percentage}%;"></div></div>
+          <p class="t-sub">${att.attendedCount} / ${att.totalSessions} · ${low ? (lang === "en" ? "Below 75%" : "تحت الحد الأدنى 75%") : (lang === "en" ? "Above 75%" : "فوق الحد الأدنى 75%")}</p>
+          <button id="cd-attend" type="button" class="btn btn-primary btn-full">${t("recordAttendance")}</button>
+          <button id="cd-history" type="button" class="btn btn-secondary btn-full">${t("history")}</button>
+        </aside>
+      </div>
     </main>
-    ${bottomNavHtml("courses")}
   `;
 
+  const root = mountShell("courses", html);
   document.getElementById("cd-back").onclick = () => navigate("courses");
   root.querySelectorAll("[data-ct]").forEach((b) => { b.onclick = () => { courseTab = b.dataset.ct; renderCourseDetail(); }; });
-  const attBtn = document.getElementById("cd-attend");
-  if (attBtn) attBtn.onclick = () => startAttendanceFlow(course);
-  const histBtn = document.getElementById("cd-history");
-  if (histBtn) histBtn.onclick = () => { historyCourseId = course.id; navigate("history"); };
+  document.getElementById("cd-attend").onclick = () => startAttendanceFlow(course);
+  document.getElementById("cd-history").onclick = () => { historyCourseId = course.id; navigate("history"); };
   bindQuizButtons(root, course);
-  bindBottomNav(root);
 }
 
 // =========================================================
-// SCREEN 4: ATTENDANCE FLOW (Dedicated flat tab — 3 steps: Location -> Code/QR -> Shape -> Receipt)
+// SCREEN 4: ATTENDANCE (3 Steps: Location -> Code/QR -> Visual Shape -> Receipt)
 // =========================================================
 function parseScannedQr(rawText) {
   const txt = String(rawText || "").trim();
@@ -892,17 +1194,17 @@ function parseScannedQr(rawText) {
 }
 
 const VERIFICATION_SHAPES = [
-  { id: "green_triangle", label: "مثلث أخضر", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,8 58,54 6,54" fill="#0F9D58"/></svg>` },
-  { id: "blue_circle", label: "دائرة زرقاء", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#0F172A"/></svg>` },
-  { id: "yellow_star", label: "نجمة صفراء", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,6 40,24 59,26 44,39 48,58 32,48 16,58 20,39 5,26 24,24" fill="#B45309"/></svg>` },
-  { id: "red_square", label: "مربع أحمر", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="10" fill="#8B1A2B"/></svg>` }
+  { id: "green_triangle", ar: "مثلث أخضر", en: "Green triangle", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,8 58,54 6,54" fill="#0F9D58"/></svg>` },
+  { id: "blue_circle", ar: "دائرة زرقاء", en: "Blue circle", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#1D4E89"/></svg>` },
+  { id: "yellow_star", ar: "نجمة صفراء", en: "Yellow star", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,6 40,24 59,26 44,39 48,58 32,48 16,58 20,39 5,26 24,24" fill="#B45309"/></svg>` },
+  { id: "red_square", ar: "مربع أحمر", en: "Red square", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="10" fill="#8B1A2B"/></svg>` }
 ];
 
 async function startQrCamera() {
   await stopQrCamera();
   const el = document.getElementById("att-qr-reader");
   if (!el || typeof window.Html5Qrcode === "undefined") {
-    if (el) el.innerHTML = `<p class="t-sub" style="padding:16px;text-align:center;">تعذر تشغيل الكاميرا، استخدم خيار رمز الحضور.</p>`;
+    if (el) el.innerHTML = `<p class="t-sub" style="padding:16px;text-align:center;">${lang === "en" ? "Camera unavailable. Use the session code tab." : "تعذر تشغيل الكاميرا، استخدم خيار رمز الحضور."}</p>`;
     return;
   }
   try {
@@ -920,19 +1222,19 @@ async function startQrCamera() {
         await stopQrCamera();
         attStep = 3;
         renderAttendance();
-        showToast("تم قراءة الرمز بنجاح، اختر الشكل المعروض الآن");
+        showToast(lang === "en" ? "Code scanned. Select the shape now." : "تم قراءة الرمز، اختر الشكل المعروض الآن");
       },
       () => {}
     );
   } catch {
-    el.innerHTML = `<p class="t-sub" style="padding:16px;text-align:center;">يرجى السماح بصلاحية الكاميرا أو التبديل إلى رمز الحضور.</p>`;
+    el.innerHTML = `<p class="t-sub" style="padding:16px;text-align:center;">${lang === "en" ? "Camera permission denied. Switch to session code." : "يرجى السماح بصلاحية الكاميرا أو التبديل إلى رمز الحضور."}</p>`;
   }
 }
 
 async function confirmAttendanceSubmit() {
   attError = "";
   const btn = document.getElementById("att-confirm-btn");
-  if (btn) { btn.disabled = true; btn.textContent = "جاري التأكيد..."; }
+  if (btn) { btn.disabled = true; btn.textContent = t("verifying"); }
   try {
     const sid = hubData ? hubData.student.id : getLockedSid();
     const res = await fetch(`${API}/api/attendance/checkin`, {
@@ -954,7 +1256,7 @@ async function confirmAttendanceSubmit() {
     });
     const data = await res.json();
     if (!res.ok) {
-      attError = data.error || "تعذر تسجيل الحضور، تحقق من الرمز والشكل.";
+      attError = data.error || (lang === "en" ? "Check-in failed." : "تعذر تسجيل الحضور، تحقق من الرمز والشكل.");
       renderAttendance();
       return;
     }
@@ -970,7 +1272,6 @@ async function confirmAttendanceSubmit() {
 }
 
 function renderAttendance() {
-  const root = document.getElementById("app");
   const courses = (hubData && hubData.courses) || [];
   const course = courses.find((c) => c.id === attCourseId) || courses.find((c) => c.attendance && c.attendance.activeSession) || courses[0] || null;
 
@@ -978,23 +1279,17 @@ function renderAttendance() {
   let body = "";
 
   if (attStep === 1) {
-    const statusText = attGeo.loading
-      ? "جاري التحقق من موقعك الجغرافي..."
-      : attGeo.ok && attGeo.inside
-        ? "أنت داخل نطاق الحرم الجامعي"
-        : attGeo.ok
-          ? "أنت خارج نطاق الحرم الجامعي"
-          : (attGeo.reason || "تعذر التحقق من الموقع");
+    const statusText = attGeo.loading ? t("checkingGeo") : attGeo.ok && attGeo.inside ? t("inCampus") : attGeo.ok ? t("outCampus") : (attGeo.reason || t("outCampus"));
     const statusCls = attGeo.loading ? "warn" : (attGeo.ok && attGeo.inside) ? "ok" : "danger";
     const subText = attGeo.ok
-      ? `المسافة للحرم ${attGeo.distance} متر · دقة ${attGeo.accuracy} متر`
-      : "يتم التحقق تلقائياً ضمن نطاق 450 متر حول الجامعة.";
+      ? (lang === "en" ? `Distance ${attGeo.distance} m · accuracy ${attGeo.accuracy} m` : `المسافة للحرم ${attGeo.distance} متر · دقة ${attGeo.accuracy} متر`)
+      : (lang === "en" ? "Checked automatically within 450 m of campus." : "يتم التحقق تلقائياً ضمن نطاق 450 متر حول الجامعة.");
 
     body = `
       <div class="card">
         <div class="section-head">
-          <span class="t-label">الخطوة 1 من 3 · التحقق من الموقع</span>
-          <span class="status-chip ${statusCls}">${attGeo.loading ? "جاري الفحص" : (attGeo.ok && attGeo.inside ? "داخل النطاق" : "خارج النطاق")}</span>
+          <span class="t-label">${t("step1Label")}</span>
+          <span class="status-chip ${statusCls}">${attGeo.loading ? "..." : (attGeo.ok && attGeo.inside ? (lang === "en" ? "Inside" : "داخل النطاق") : (lang === "en" ? "Outside" : "خارج النطاق"))}</span>
         </div>
         ${course ? `<p class="t-title">${esc(course.courseName)}</p>` : ""}
         <div style="display:flex;align-items:center;gap:12px;">
@@ -1004,119 +1299,103 @@ function renderAttendance() {
             <p class="t-sub">${esc(subText)}</p>
           </div>
         </div>
-        <button id="att-next-2" type="button" class="btn btn-primary btn-full">التالي: إدخال رمز الحضور</button>
+        <button id="att-next-2" type="button" class="btn btn-primary btn-full">${t("nextCode")}</button>
       </div>
-
-      <div class="notice-box">
-        في حال ظهر أنك خارج الحرم، أغلق برامج تغيير الموقع ثم اضغط إعادة الفحص.
-      </div>
-
-      <button id="att-recheck-geo" type="button" class="btn btn-secondary btn-full">إعادة فحص الموقع</button>
+      <div class="notice-box">${t("geoTip")}</div>
+      <button id="att-recheck-geo" type="button" class="btn btn-secondary btn-full">${t("recheckGeo")}</button>
     `;
   } else if (attStep === 2) {
     const secLeft = 10 - (Math.floor(Date.now() / 1000) % 10);
     body = `
       <div class="seg-row">
-        <button id="mode-code" type="button" class="seg-btn ${attMode === "code" ? "active" : ""}">${IC.hash(20)}<span>رمز الحضور</span></button>
-        <button id="mode-qr" type="button" class="seg-btn ${attMode === "qr" ? "active" : ""}">${IC.camera(20)}<span>مسح بالكاميرا</span></button>
+        <button id="mode-code" type="button" class="seg-btn ${attMode === "code" ? "active" : ""}">${IC.hash(20)}<span>${t("codeTab")}</span></button>
+        <button id="mode-qr" type="button" class="seg-btn ${attMode === "qr" ? "active" : ""}">${IC.camera(20)}<span>${t("qrTab")}</span></button>
       </div>
-
       ${attMode === "code" ? `
         <div class="card">
           <div class="section-head">
-            <span class="t-label">الخطوة 2 من 3 · رمز الجلسة</span>
-            <span id="att-sec-txt" class="t-label">يتجدد خلال ${secLeft} ثوانٍ</span>
+            <span class="t-label">${t("step2Code")}</span>
+            <span id="att-sec-txt" class="t-label">${lang === "en" ? `Refreshes in ${secLeft}s` : `يتجدد خلال ${secLeft} ثوانٍ`}</span>
           </div>
-          <p class="t-sub">أدخل الأرقام الستة المعروضة على شاشة المحاضرة.</p>
+          <p class="t-sub">${t("enterCodeHint")}</p>
           <div class="code-grid">
             ${Array.from({ length: 6 }, (_, i) => `<div class="code-cell ${i === attPin.length ? "focus" : ""}">${attPin[i] || ""}</div>`).join("")}
           </div>
-          <div class="bar-track">
-            <div id="att-sec-bar" class="bar-fill warn" style="width:${(secLeft / 10) * 100}%;"></div>
-          </div>
+          <div class="bar-track"><div id="att-sec-bar" class="bar-fill warn" style="width:${(secLeft / 10) * 100}%;"></div></div>
           <div class="keypad">
             ${["1","2","3","4","5","6","7","8","9","","0","del"].map((k) => {
               if (!k) return `<div></div>`;
-              if (k === "del") return `<button type="button" class="key-btn att-k" data-k="del" aria-label="مسح">${IC.backspace(20)}</button>`;
+              if (k === "del") return `<button type="button" class="key-btn att-k" data-k="del">${IC.backspace(20)}</button>`;
               return `<button type="button" class="key-btn att-k" data-k="${k}">${k}</button>`;
             }).join("")}
           </div>
-          <button id="att-next-3" type="button" class="btn btn-primary btn-full" ${attPin.length !== 6 ? "disabled" : ""}>التالي: تأكيد الشكل</button>
+          <button id="att-next-3" type="button" class="btn btn-primary btn-full" ${attPin.length !== 6 ? "disabled" : ""}>${t("nextShape")}</button>
         </div>` : `
         <div class="card">
-          <span class="t-label">الخطوة 2 من 3 · مسح رمز المحاضرة</span>
+          <span class="t-label">${t("step2Qr")}</span>
           <div id="att-qr-reader" style="width:100%;min-height:240px;border:1px solid var(--border);border-radius:10px;overflow:hidden;"></div>
-          <p class="t-sub">وجّه الكاميرا نحو الرمز المعروض على شاشة القاعة.</p>
+          <p class="t-sub">${t("scanQrHint")}</p>
         </div>`}
     `;
-
     if (attMode === "code") {
       attTimer = setInterval(() => {
         const s = 10 - (Math.floor(Date.now() / 1000) % 10);
         const lbl = document.getElementById("att-sec-txt");
         const bar = document.getElementById("att-sec-bar");
-        if (lbl) lbl.textContent = `يتجدد خلال ${s} ثوانٍ`;
+        if (lbl) lbl.textContent = lang === "en" ? `Refreshes in ${s}s` : `يتجدد خلال ${s} ثوانٍ`;
         if (bar) bar.style.width = `${(s / 10) * 100}%`;
       }, 500);
     }
   } else if (attStep === 3) {
     body = `
       <div class="card">
-        <span class="t-label">الخطوة 3 من 3 · تأكيد الشكل البصري</span>
-        <p class="t-sub">اختر الشكل الظاهر حالياً على شاشة المحاضرة.</p>
+        <span class="t-label">${t("step3Label")}</span>
+        <p class="t-sub">${t("pickShapeHint")}</p>
         <div class="shape-grid">
           ${VERIFICATION_SHAPES.map((sh) => `
             <button type="button" class="shape-btn ${attPulse === sh.id ? "selected" : ""}" data-sh="${sh.id}">
               ${sh.svg}
-              <span>${sh.label}</span>
+              <span>${lang === "en" ? sh.en : sh.ar}</span>
             </button>`).join("")}
         </div>
         ${attError ? `<div class="notice-box danger">${esc(attError)}</div>` : ""}
-        <button id="att-confirm-btn" type="button" class="btn btn-success btn-full" ${!attPulse ? "disabled" : ""}>تأكيد الحضور</button>
-        <button id="att-back-2" type="button" class="btn btn-secondary btn-full">العودة لتعديل الرمز</button>
-      </div>
-    `;
+        <button id="att-confirm-btn" type="button" class="btn btn-success btn-full" ${!attPulse ? "disabled" : ""}>${t("confirmAtt")}</button>
+        <button id="att-back-2" type="button" class="btn btn-secondary btn-full">${t("backToCode")}</button>
+      </div>`;
   } else {
     const updated = course ? (hubData.courses || []).find((c) => c.id === course.id) : null;
     const pct = updated ? updated.attendance.percentage : 100;
     body = `
       <div class="card">
         <div class="section-head">
-          <h2 class="t-section">تم تسجيل حضورك</h2>
-          <span class="status-chip ok">تم الحفظ</span>
+          <h2 class="t-section">${t("attSuccess")}</h2>
+          <span class="status-chip ok">${t("savedTag")}</span>
         </div>
-        <p class="t-sub">${formatArabicDate()} · ${formatTimeLatin()}</p>
-        <div class="kv-row"><span class="t-sub">المقرر</span><span>${esc(updated ? updated.courseName : (attReceipt?.courseName || "المقرر"))}</span></div>
-        <div class="kv-row"><span class="t-sub">الطريقة</span><span>${attMethod === "QR_PULSE" ? "مسح الكاميرا + الموقع + الشكل" : "رمز الحضور + الموقع + الشكل"}</span></div>
-        <div class="kv-row"><span class="t-sub">نسبة الحضور الآن</span><span>${pct}%</span></div>
+        <p class="t-sub">${formatFullDate()} · ${formatTimeLatin()}</p>
+        <div class="kv-row"><span class="t-sub">${lang === "en" ? "Course" : "المقرر"}</span><span>${esc(updated ? updated.courseName : (attReceipt?.courseName || ""))}</span></div>
+        <div class="kv-row"><span class="t-sub">${t("overallAtt")}</span><span>${pct}%</span></div>
         <div class="bar-track"><div class="bar-fill ok" style="width:${pct}%;"></div></div>
-        <button id="att-done" type="button" class="btn btn-primary btn-full">العودة للرئيسية</button>
-        <button id="att-go-log" type="button" class="btn btn-secondary btn-full">عرض سجل الحضور</button>
-      </div>
-    `;
+        <button id="att-done" type="button" class="btn btn-primary btn-full">${t("backHome")}</button>
+        <button id="att-go-log" type="button" class="btn btn-secondary btn-full">${t("viewHistory")}</button>
+      </div>`;
   }
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
-      <header class="screen-head">
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">تسجيل الحضور</h1>
-          <p class="t-sub">${attStep <= 3 ? `الخطوة ${attStep} من 3` : "اكتمل التسجيل بنجاح"}</p>
-        </div>
-      </header>
-
-      ${attStep <= 3 ? `
-        <div class="step-track">
-          <div class="step-part ${attStep >= 1 ? "active" : ""}"></div>
-          <div class="step-part ${attStep >= 2 ? "active" : ""}"></div>
-          <div class="step-part ${attStep >= 3 ? "active" : ""}"></div>
-        </div>` : ""}
-
-      ${body}
+      <div class="attendance-wrap">
+        <header class="screen-head">
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <h1 class="t-screen">${t("attTitle")}</h1>
+            <p class="t-sub">${attStep <= 3 ? (lang === "en" ? `Step ${attStep} of 3` : `الخطوة ${attStep} من 3`) : t("attSuccess")}</p>
+          </div>
+        </header>
+        ${attStep <= 3 ? `<div class="step-track"><div class="step-part ${attStep >= 1 ? "active" : ""}"></div><div class="step-part ${attStep >= 2 ? "active" : ""}"></div><div class="step-part ${attStep >= 3 ? "active" : ""}"></div></div>` : ""}
+        ${body}
+      </div>
     </main>
-    ${bottomNavHtml("attend")}
   `;
 
+  const root = mountShell("attend", html);
   if (attStep === 1) {
     document.getElementById("att-next-2").onclick = () => { attStep = 2; renderAttendance(); };
     document.getElementById("att-recheck-geo").onclick = () => {
@@ -1140,235 +1419,249 @@ function renderAttendance() {
       if (n3) n3.onclick = () => { if (attPin.length === 6) { attStep = 3; renderAttendance(); } };
     }
   } else if (attStep === 3) {
-    root.querySelectorAll(".shape-btn").forEach((b) => {
-      b.onclick = () => { attPulse = b.dataset.sh; attError = ""; renderAttendance(); };
-    });
+    root.querySelectorAll(".shape-btn").forEach((b) => { b.onclick = () => { attPulse = b.dataset.sh; attError = ""; renderAttendance(); }; });
     document.getElementById("att-confirm-btn").onclick = confirmAttendanceSubmit;
     document.getElementById("att-back-2").onclick = () => { attStep = 2; attError = ""; renderAttendance(); };
   } else {
     document.getElementById("att-done").onclick = () => navigate("home");
-    document.getElementById("att-go-log").onclick = () => {
-      if (course) historyCourseId = course.id;
-      navigate("history");
-    };
+    document.getElementById("att-go-log").onclick = () => { if (course) historyCourseId = course.id; navigate("history"); };
   }
-  bindBottomNav(root);
 }
 
 // =========================================================
-// SCREEN 5: SCHEDULE (REAL DAY FILTERING FIXED!)
+// SCREEN 5: SCHEDULE (Real Day Filtering)
 // =========================================================
 function renderSchedule() {
-  const root = document.getElementById("app");
   const courses = (hubData && hubData.courses) || [];
+  const names = lang === "en" ? EN_DAYS : AR_DAYS;
   const dayChips = [
-    { d: -1, label: "الكل" },
-    { d: 6, label: "السبت" },
-    { d: 0, label: "الأحد" },
-    { d: 1, label: "الاثنين" },
-    { d: 2, label: "الثلاثاء" },
-    { d: 3, label: "الأربعاء" },
-    { d: 4, label: "الخميس" }
+    { d: -1, label: t("all") },
+    { d: 6, label: names[6] },
+    { d: 0, label: names[0] },
+    { d: 1, label: names[1] },
+    { d: 2, label: names[2] },
+    { d: 3, label: names[3] },
+    { d: 4, label: names[4] }
   ];
-
-  // If today is Friday (5), default to Saturday (6)
   if (selectedDay === 5) selectedDay = 6;
 
-  const matching = selectedDay === -1
-    ? courses
-    : courses.filter((c) => parseDayTokens(c).includes(selectedDay));
+  const matching = selectedDay === -1 ? courses : courses.filter((c) => parseDayTokens(c).includes(selectedDay));
+  const dayLabel = selectedDay === -1 ? t("allDays") : names[selectedDay];
 
-  const dayName = selectedDay === -1 ? "جميع الأيام" : AR_DAYS[selectedDay];
-
-  root.innerHTML = `
+  const html = `
     <main class="screen">
-      <!-- 1. Screen Title + Context -->
       <header class="screen-head">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">الجدول الدراسي</h1>
-          <p class="t-sub">${dayName} · ${matching.length} مقرر</p>
+          <h1 class="t-screen">${t("scheduleTitle")}</h1>
+          <p class="t-sub">${dayLabel} · ${matching.length}</p>
         </div>
-        <button id="sch-refresh" type="button" class="icon-btn" aria-label="تحديث">${IC.refresh(20)}</button>
+        <button id="sch-refresh" type="button" class="icon-btn">${IC.refresh(20)}</button>
       </header>
 
-      <!-- Day Filter Chips -->
       <div class="chips-row">
-        ${dayChips.map((x) => `
-          <button type="button" class="chip ${selectedDay === x.d ? "active" : ""}" data-day="${x.d}">${x.label}</button>`).join("")}
+        ${dayChips.map((x) => `<button type="button" class="chip ${selectedDay === x.d ? "active" : ""}" data-day="${x.d}">${x.label}</button>`).join("")}
       </div>
 
-      <!-- Filtered Day Courses -->
-      <section class="section-block">
-        ${matching.length === 0 ? `
-          <div class="card">
-            <h2 class="t-title">لا توجد محاضرات يوم ${dayName}</h2>
-            <p class="t-sub">اختر يوماً آخر من الأعلى أو اعرض جميع مقرراتك.</p>
-            <button id="sch-show-all" type="button" class="btn btn-secondary btn-full">عرض جميع المقررات</button>
-          </div>` : matching.map((c) => {
+      ${matching.length === 0 ? `
+        <div class="card" style="max-width:520px;">
+          <h2 class="t-title">${t("noDayLectures")}</h2>
+          <p class="t-sub">${dayLabel}</p>
+          <button id="sch-show-all" type="button" class="btn btn-secondary btn-full">${t("showAllCourses")}</button>
+        </div>` : `
+        <section class="schedule-grid">
+          ${matching.map((c) => {
+            const cov = getCourseCover(c.id + c.courseCode);
             const live = Boolean(c.attendance && c.attendance.activeSession);
-            const hallTxt = c.lectureHall ? `قاعة ${c.lectureHall}` : getCourseDayLabel(c);
-            const timeTxt = c.lectureTime ? ` · ${c.lectureTime}` : "";
+            const hallTxt = c.lectureHall ? `${lang === "en" ? "Hall" : "قاعة"} ${c.lectureHall}` : getCourseDayLabel(c);
             return `
-              <div class="card">
+              <div class="card" style="border-inline-start:3px solid ${cov.color};">
                 <div class="section-head">
                   <span class="status-chip">${esc(c.courseCode)}</span>
-                  <span class="status-chip ${live ? "ok" : ""}">${live ? "مفتوحة الآن" : esc(getCourseDayLabel(c))}</span>
+                  <span class="status-chip ${live ? "ok" : ""}">${live ? t("liveNow") : esc(getCourseDayLabel(c))}</span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:4px;">
                   <h2 class="t-title">${esc(c.courseName)}</h2>
-                  <p class="t-sub">${esc(c.doctorName)} · ${esc(hallTxt)}${esc(timeTxt)}</p>
+                  <p class="t-sub">${esc(c.doctorName)} · ${esc(hallTxt)}${c.lectureTime ? ` · ${esc(c.lectureTime)}` : ""}</p>
                 </div>
-                <button type="button" class="btn ${live ? "btn-primary" : "btn-secondary"} btn-full sch-attend" data-cid="${esc(c.id)}">سجّل الحضور</button>
+                <button type="button" class="btn ${live ? "btn-primary" : "btn-secondary"} btn-full sch-attend" data-cid="${esc(c.id)}">${t("recordAttendance")}</button>
               </div>`;
           }).join("")}
-      </section>
+        </section>`}
     </main>
-    ${bottomNavHtml("schedule")}
   `;
 
-  document.getElementById("sch-refresh").onclick = async () => {
-    await fetchHub(hubData.student.id).catch(() => {});
-    renderSchedule();
-    showToast("تم تحديث الجدول الدراسي");
-  };
-  root.querySelectorAll("[data-day]").forEach((b) => {
-    b.onclick = () => { selectedDay = Number(b.dataset.day); renderSchedule(); };
-  });
-  const showAll = document.getElementById("sch-show-all");
-  if (showAll) showAll.onclick = () => { selectedDay = -1; renderSchedule(); };
+  const root = mountShell("schedule", html);
+  document.getElementById("sch-refresh").onclick = async () => { await fetchHub(hubData.student.id).catch(() => {}); renderSchedule(); };
+  root.querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => { selectedDay = Number(b.dataset.day); renderSchedule(); }; });
+  const sa = document.getElementById("sch-show-all");
+  if (sa) sa.onclick = () => { selectedDay = -1; renderSchedule(); };
   root.querySelectorAll(".sch-attend").forEach((b) => {
-    b.onclick = () => {
-      const c = courses.find((x) => x.id === b.dataset.cid);
-      startAttendanceFlow(c || null);
-    };
+    b.onclick = () => { const c = courses.find((x) => x.id === b.dataset.cid); startAttendanceFlow(c || null); };
   });
-  bindBottomNav(root);
 }
 
 // =========================================================
-// SCREEN 6: PROFILE
+// SCREEN 6: PROFILE & SETTINGS (Dark Mode + Language + Notifications Restored!)
 // =========================================================
 function renderProfile() {
-  const root = document.getElementById("app");
   const { student } = hubData;
   const stats = getStats();
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
       <header class="screen-head">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">حسابي</h1>
-          <p class="t-sub">الرقم الجامعي ${esc(student.id)}</p>
+          <h1 class="t-screen">${t("profile")}</h1>
+          <p class="t-sub">${t("studentId")} ${esc(student.id)}</p>
         </div>
-        <button id="pf-refresh" type="button" class="icon-btn" aria-label="تحديث">${IC.refresh(20)}</button>
+        <button id="pf-refresh" type="button" class="icon-btn">${IC.refresh(20)}</button>
       </header>
 
-      <section class="card">
-        <h2 class="t-section">${esc(student.name)}</h2>
-        <p class="t-sub">${esc(student.department)}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""}</p>
-      </section>
+      <div class="profile-layout">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <section class="card">
+            <h2 class="t-section">${esc(student.name)}</h2>
+            <p class="t-sub">${esc(student.department)}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""}</p>
+          </section>
 
-      <div class="metrics-bar">
-        <div class="metric-cell">
-          <span class="metric-val">${stats.overallPct}%</span>
-          <span class="metric-lbl">الحضور</span>
+          <div class="metrics-bar">
+            <div class="metric-cell">
+              <span class="metric-val">${stats.overallPct}%</span>
+              <span class="metric-lbl">${t("attend")}</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-val">${stats.coursesCount}</span>
+              <span class="metric-lbl">${t("courses")}</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-val">${stats.doneQz}</span>
+              <span class="metric-lbl">${t("quizzes")}</span>
+            </div>
+          </div>
+
+          <section class="list-card">
+            <button type="button" class="list-row" id="pf-grades">
+              <div class="row-main">
+                <span class="row-line-1">${t("gradesReport")}</span>
+                <span class="row-line-2">${t("gradesSub")}</span>
+              </div>
+              ${IC.chevNext(20)}
+            </button>
+            <button type="button" class="list-row" id="pf-history">
+              <div class="row-main">
+                <span class="row-line-1">${t("history")}</span>
+                <span class="row-line-2">${t("historySub")}</span>
+              </div>
+              ${IC.chevNext(20)}
+            </button>
+            <button type="button" class="list-row" id="pf-quizzes">
+              <div class="row-main">
+                <span class="row-line-1">${t("onlineQuizzes")}</span>
+                <span class="row-line-2">${t("active")} ${stats.openQz} · ${t("done")} ${stats.doneQz}</span>
+              </div>
+              ${IC.chevNext(20)}
+            </button>
+          </section>
         </div>
-        <div class="metric-cell">
-          <span class="metric-val">${stats.coursesCount}</span>
-          <span class="metric-lbl">المقررات</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-val">${stats.doneQz}</span>
-          <span class="metric-lbl">الاختبارات</span>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <section class="section-block">
+            <h2 class="t-section">${t("settings")}</h2>
+            <div class="list-card">
+              <button type="button" class="list-row" id="pf-lang">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  ${IC.globe(20)}
+                  <span class="row-line-1">${t("language")}</span>
+                </div>
+                <span class="t-sub">${t("langValue")}</span>
+              </button>
+
+              <div class="list-row static">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  ${darkMode ? IC.sun(20) : IC.moon(20)}
+                  <span class="row-line-1">${t("darkMode")}</span>
+                </div>
+                <button id="pf-dark" type="button" class="toggle-switch ${darkMode ? "on" : ""}" aria-label="${t("darkMode")}">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+
+              <div class="list-row static">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  ${IC.bell(20)}
+                  <span class="row-line-1">${t("notifsSetting")}</span>
+                </div>
+                <button id="pf-notifs" type="button" class="toggle-switch ${notifsEnabled ? "on" : ""}" aria-label="${t("notifsSetting")}">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+
+              <div class="list-row static">
+                <div class="row-main">
+                  <span class="row-line-1">${t("deviceLock")}</span>
+                  <span class="row-line-2">${esc(student.id)}</span>
+                </div>
+                <span class="status-chip ok">${t("enabled")}</span>
+              </div>
+            </div>
+          </section>
+
+          <button id="pf-logout" type="button" class="btn btn-danger btn-full">${t("signOut")}</button>
+          <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
         </div>
       </div>
-
-      <section class="list-card">
-        <button type="button" class="list-row" id="pf-grades">
-          <div class="row-main">
-            <span class="row-line-1">كشف الدرجات</span>
-            <span class="row-line-2">عرض درجات جميع المقررات</span>
-          </div>
-          ${IC.chevLeft(20)}
-        </button>
-        <button type="button" class="list-row" id="pf-history">
-          <div class="row-main">
-            <span class="row-line-1">سجل الحضور</span>
-            <span class="row-line-2">مراجعة الحضور والغياب لكل مقرر</span>
-          </div>
-          ${IC.chevLeft(20)}
-        </button>
-        <button type="button" class="list-row" id="pf-quizzes">
-          <div class="row-main">
-            <span class="row-line-1">الاختبارات الإلكترونية</span>
-            <span class="row-line-2">المتاح الآن والاختبارات السابقة</span>
-          </div>
-          ${IC.chevLeft(20)}
-        </button>
-        <div class="list-row static">
-          <div class="row-main">
-            <span class="row-line-1">قفل الجهاز</span>
-            <span class="row-line-2">مربوط بالرقم الجامعي ${esc(student.id)}</span>
-          </div>
-          <span class="status-chip ok">مفعّل</span>
-        </div>
-      </section>
-
-      <button id="pf-logout" type="button" class="btn btn-danger btn-full">تسجيل الخروج</button>
-
-      <p class="t-label" style="text-align:center;">كلية الهندسة · جامعة مايو بالقاهرة</p>
     </main>
-    ${bottomNavHtml("profile")}
   `;
 
-  document.getElementById("pf-refresh").onclick = async () => {
-    await fetchHub(hubData.student.id).catch(() => {});
-    renderProfile();
-    showToast("تم تحديث بيانات الحساب");
-  };
+  mountShell("profile", html);
+  document.getElementById("pf-refresh").onclick = async () => { await fetchHub(hubData.student.id).catch(() => {}); renderProfile(); };
   document.getElementById("pf-grades").onclick = () => navigate("grades");
   document.getElementById("pf-history").onclick = () => navigate("history");
   document.getElementById("pf-quizzes").onclick = () => navigate("quizzes");
+  document.getElementById("pf-lang").onclick = toggleLang;
+  document.getElementById("pf-dark").onclick = toggleDarkMode;
+  document.getElementById("pf-notifs").onclick = () => {
+    notifsEnabled = !notifsEnabled;
+    localStorage.setItem("muc_notifs_on", notifsEnabled ? "1" : "0");
+    if (notifsEnabled && "Notification" in window) Notification.requestPermission().catch(() => {});
+    renderProfile();
+  };
   document.getElementById("pf-logout").onclick = () => {
-    if (confirm("هل تريد تسجيل الخروج من هذا الجهاز؟")) {
+    if (confirm(t("signOutConfirm"))) {
       localStorage.removeItem("muc_csai_locked_sid");
       localStorage.removeItem("muc_student_id");
       hubData = null;
       renderLogin();
     }
   };
-  bindBottomNav(root);
 }
 
 // =========================================================
-// SUB-SCREENS: QUIZZES, GRADES, ATTENDANCE HISTORY, NOTIFICATIONS
+// SUB-SCREENS: QUIZZES, GRADES, HISTORY, NOTIFICATIONS
 // =========================================================
 function renderQuizCard(q, course) {
-  const statusTag = q.status === "active" ? { cls: "ok", lbl: "متاح الآن" }
-    : q.status === "submitted" ? { cls: "", lbl: "تم التسليم" }
-    : q.status === "upcoming" ? { cls: "warn", lbl: "قادم" }
-    : { cls: "", lbl: "منتهي" };
+  const tag = q.status === "active" ? { cls: "ok", lbl: t("active") }
+    : q.status === "submitted" ? { cls: "", lbl: t("submitted") }
+    : q.status === "upcoming" ? { cls: "warn", lbl: t("upcoming") }
+    : { cls: "", lbl: t("closed") };
 
-  let actionHtml = "";
-  if (q.status === "active") {
-    actionHtml = `<button type="button" class="btn btn-primary btn-full start-qz-btn" data-qid="${esc(q.id)}" data-cid="${esc(course.id)}">ابدأ الاختبار</button>`;
-  } else if (q.status === "submitted" && q.submission) {
-    actionHtml = `<p class="t-sub">${q.submission.showScore ? `درجتك: ${q.submission.score} من ${q.submission.totalMarks}` : "تم التسليم وبانتظار إعلان الدرجة"}</p>`;
-  } else {
-    actionHtml = `<p class="t-sub">${q.status === "upcoming" ? "سيُفتح الاختبار في الموعد المحدد" : "انتهى وقت هذا الاختبار"}</p>`;
-  }
+  const action = q.status === "active"
+    ? `<button type="button" class="btn btn-primary btn-full start-qz-btn" data-qid="${esc(q.id)}" data-cid="${esc(course.id)}">${t("startQuiz")}</button>`
+    : q.status === "submitted" && q.submission
+      ? `<p class="t-sub">${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</p>`
+      : `<p class="t-sub">${tag.lbl}</p>`;
 
   return `
     <div class="card">
       <div class="section-head">
         <span class="status-chip">${esc(course.courseCode)}</span>
-        <span class="status-chip ${statusTag.cls}">${statusTag.lbl}</span>
+        <span class="status-chip ${tag.cls}">${tag.lbl}</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px;">
         <h3 class="t-title">${esc(q.title)}</h3>
-        <p class="t-sub">${q.questionsCount} سؤال · ${q.durationMinutes} دقيقة · ${q.totalMarks} درجة</p>
+        <p class="t-sub">${q.questionsCount} · ${q.durationMinutes} ${lang === "en" ? "min" : "دقيقة"} · ${q.totalMarks} ${lang === "en" ? "marks" : "درجة"}</p>
       </div>
-      ${actionHtml}
+      ${action}
     </div>`;
 }
 
@@ -1383,11 +1676,8 @@ function bindQuizButtons(root, singleCourse = null) {
 }
 
 function renderQuizzes() {
-  const root = document.getElementById("app");
   const all = [];
-  for (const c of hubData.courses || []) {
-    for (const q of c.quizzes || []) all.push({ q, c });
-  }
+  for (const c of hubData.courses || []) for (const q of c.quizzes || []) all.push({ q, c });
   const filtered = all.filter(({ q }) => {
     if (quizFilter === "all") return true;
     if (quizFilter === "active") return q.status === "active";
@@ -1395,55 +1685,48 @@ function renderQuizzes() {
     return q.status === "submitted" || q.status === "ended";
   });
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
       <header class="screen-head">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button id="qz-back" type="button" class="icon-btn" aria-label="رجوع">${IC.chevRight(20)}</button>
+          <button id="qz-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
-            <h1 class="t-screen">الاختبارات</h1>
-            <p class="t-sub">${all.length} اختبار</p>
+            <h1 class="t-screen">${t("quizzes")}</h1>
+            <p class="t-sub">${all.length}</p>
           </div>
         </div>
       </header>
-
       <div class="chips-row">
-        <button type="button" class="chip ${quizFilter === "all" ? "active" : ""}" data-qf="all">الكل</button>
-        <button type="button" class="chip ${quizFilter === "active" ? "active" : ""}" data-qf="active">متاح الآن</button>
-        <button type="button" class="chip ${quizFilter === "upcoming" ? "active" : ""}" data-qf="upcoming">قادم</button>
-        <button type="button" class="chip ${quizFilter === "done" ? "active" : ""}" data-qf="done">مكتمل</button>
+        <button type="button" class="chip ${quizFilter === "all" ? "active" : ""}" data-qf="all">${t("all")}</button>
+        <button type="button" class="chip ${quizFilter === "active" ? "active" : ""}" data-qf="active">${t("active")}</button>
+        <button type="button" class="chip ${quizFilter === "upcoming" ? "active" : ""}" data-qf="upcoming">${t("upcoming")}</button>
+        <button type="button" class="chip ${quizFilter === "done" ? "active" : ""}" data-qf="done">${t("done")}</button>
       </div>
-
-      <section class="section-block">
-        ${filtered.length === 0 ? `<div class="card"><p class="t-sub">لا توجد اختبارات في هذا التصنيف حالياً.</p></div>` :
-          filtered.map(({ q, c }) => renderQuizCard(q, c)).join("")}
+      <section class="schedule-grid">
+        ${filtered.length === 0 ? `<div class="card"><p class="t-sub">${t("noQuizzesYet")}</p></div>` : filtered.map(({ q, c }) => renderQuizCard(q, c)).join("")}
       </section>
     </main>
-    ${bottomNavHtml("courses")}
   `;
-
+  const root = mountShell("quizzes", html);
   document.getElementById("qz-back").onclick = () => navigate("home");
   root.querySelectorAll("[data-qf]").forEach((b) => { b.onclick = () => { quizFilter = b.dataset.qf; renderQuizzes(); }; });
   bindQuizButtons(root);
-  bindBottomNav(root);
 }
 
 function renderGrades() {
-  const root = document.getElementById("app");
   const courses = (hubData && hubData.courses) || [];
-  root.innerHTML = `
+  const html = `
     <main class="screen">
       <header class="screen-head">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button id="gr-back" type="button" class="icon-btn" aria-label="رجوع">${IC.chevRight(20)}</button>
+          <button id="gr-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
-            <h1 class="t-screen">الدرجات</h1>
-            <p class="t-sub">${courses.length} مقرر</p>
+            <h1 class="t-screen">${t("grades")}</h1>
+            <p class="t-sub">${courses.length} ${t("courses")}</p>
           </div>
         </div>
       </header>
-
-      <section class="section-block">
+      <section class="schedule-grid">
         ${courses.map((c) => {
           const manual = (c.grades && c.grades.items) || [];
           const syncedIds = new Set(manual.map((g) => g.quizId).filter(Boolean));
@@ -1454,103 +1737,93 @@ function renderGrades() {
                 <h2 class="t-title">${esc(c.courseName)}</h2>
                 <span class="status-chip">${esc(c.courseCode)}</span>
               </div>
-              ${manual.length === 0 && extra.length === 0
-                ? `<p class="t-sub">لم تُرصد درجات لهذا المقرر بعد.</p>`
-                : `${manual.map((g) => `<div class="kv-row"><span class="t-sub">${esc(g.label)}</span><span>${esc(g.value)}</span></div>`).join("")}
-                   ${extra.map((q) => `<div class="kv-row"><span class="t-sub">${esc(q.title)}</span><span>${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : "قيد المراجعة"}</span></div>`).join("")}`}
+              ${manual.length === 0 && extra.length === 0 ? `<p class="t-sub">${t("noGradesYet")}</p>` :
+                `${manual.map((g) => `<div class="kv-row"><span class="t-sub">${esc(g.label)}</span><span>${esc(g.value)}</span></div>`).join("")}
+                 ${extra.map((q) => `<div class="kv-row"><span class="t-sub">${esc(q.title)}</span><span>${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</span></div>`).join("")}`}
             </div>`;
         }).join("")}
       </section>
     </main>
-    ${bottomNavHtml("home")}
   `;
+  mountShell("grades", html);
   document.getElementById("gr-back").onclick = () => navigate(prevRoute === "profile" ? "profile" : "home");
-  bindBottomNav(root);
 }
 
 function renderHistory() {
-  const root = document.getElementById("app");
   const courses = (hubData && hubData.courses) || [];
-  if (!historyCourseId || !courses.some((c) => c.id === historyCourseId)) {
-    historyCourseId = courses[0] ? courses[0].id : "";
-  }
+  if (!historyCourseId || !courses.some((c) => c.id === historyCourseId)) historyCourseId = courses[0] ? courses[0].id : "";
   const course = courses.find((c) => c.id === historyCourseId) || courses[0];
 
-  root.innerHTML = `
+  const html = `
     <main class="screen">
       <header class="screen-head">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button id="hs-back" type="button" class="icon-btn" aria-label="رجوع">${IC.chevRight(20)}</button>
+          <button id="hs-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
-            <h1 class="t-screen">سجل الحضور</h1>
+            <h1 class="t-screen">${t("history")}</h1>
             <p class="t-sub">${course ? esc(course.courseName) : ""}</p>
           </div>
         </div>
       </header>
-
       <div class="chips-row">
         ${courses.map((c) => `<button type="button" class="chip ${c.id === historyCourseId ? "active" : ""}" data-hc="${esc(c.id)}">${esc(c.courseCode)}</button>`).join("")}
       </div>
-
       ${course ? (() => {
         const att = course.attendance;
         const low = att.totalSessions > 0 && att.percentage < 75;
         return `
-          <section class="card">
-            <div class="section-head">
-              <span class="t-title">نسبة الحضور ${att.percentage}%</span>
-              <span class="status-chip ${low ? "danger" : "ok"}">${low ? "أقل من 75%" : "منتظم"}</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${att.percentage}%;"></div></div>
-            <p class="t-sub">حضور ${att.attendedCount} · غياب ${att.absentCount} · إجمالي ${att.totalSessions} جلسة</p>
-          </section>
-
-          <section class="section-block">
-            <div class="section-head">
-              <h2 class="t-section">الجلسات السابقة</h2>
-              <button id="hs-print" type="button" class="btn-link">طباعة السجل</button>
-            </div>
-            ${att.history.length === 0 ? `<div class="card"><p class="t-sub">لا توجد جلسات مسجلة حتى الآن.</p></div>` : `
-              <div class="list-card">
-                ${att.history.map((h) => `
-                  <div class="list-row static">
-                    <div class="row-main">
-                      <span class="row-line-1">${h.type === "section" ? "سكشن" : "محاضرة"} ${esc(h.number)}</span>
-                      <span class="row-line-2">${esc(h.date)}</span>
-                    </div>
-                    <span class="status-chip ${h.status === "present" ? "ok" : "danger"}">${h.status === "present" ? "حضر" : "غائب"}</span>
-                  </div>`).join("")}
-              </div>`}
-          </section>`;
+          <div class="course-detail-layout">
+            <section class="section-block">
+              <div class="section-head">
+                <h2 class="t-section">${t("prevSessions")}</h2>
+                <button id="hs-print" type="button" class="btn-link">${t("printLog")}</button>
+              </div>
+              ${att.history.length === 0 ? `<div class="card"><p class="t-sub">${t("noFilesYet")}</p></div>` : `
+                <div class="list-card">
+                  ${att.history.map((h) => `
+                    <div class="list-row static">
+                      <div class="row-main">
+                        <span class="row-line-1">${h.type === "section" ? (lang === "en" ? "Section" : "سكشن") : (lang === "en" ? "Lecture" : "محاضرة")} ${esc(h.number)}</span>
+                        <span class="row-line-2">${esc(h.date)}</span>
+                      </div>
+                      <span class="status-chip ${h.status === "present" ? "ok" : "danger"}">${h.status === "present" ? t("present") : t("absent")}</span>
+                    </div>`).join("")}
+                </div>`}
+            </section>
+            <aside class="card">
+              <div class="section-head">
+                <span class="t-title">${att.percentage}%</span>
+                <span class="status-chip ${low ? "danger" : "ok"}">${low ? (lang === "en" ? "Below 75%" : "أقل من 75%") : (lang === "en" ? "On track" : "منتظم")}</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${att.percentage}%;"></div></div>
+              <p class="t-sub">${t("present")} ${att.attendedCount} · ${t("absent")} ${att.absentCount} · ${att.totalSessions}</p>
+            </aside>
+          </div>`;
       })() : ""}
     </main>
-    ${bottomNavHtml("courses")}
   `;
-
+  const root = mountShell("courses", html);
   document.getElementById("hs-back").onclick = () => navigate(prevRoute === "course" ? "course" : "home");
   root.querySelectorAll("[data-hc]").forEach((b) => { b.onclick = () => { historyCourseId = b.dataset.hc; renderHistory(); }; });
   const pr = document.getElementById("hs-print");
   if (pr) pr.onclick = () => window.print();
-  bindBottomNav(root);
 }
 
 function renderNotifications() {
-  const root = document.getElementById("app");
   const items = getAllUpdates();
-  root.innerHTML = `
+  const html = `
     <main class="screen">
       <header class="screen-head">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button id="nf-back" type="button" class="icon-btn" aria-label="رجوع">${IC.chevRight(20)}</button>
+          <button id="nf-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
-            <h1 class="t-screen">الإشعارات</h1>
-            <p class="t-sub">${items.length} تحديث</p>
+            <h1 class="t-screen">${t("notifications")}</h1>
+            <p class="t-sub">${items.length}</p>
           </div>
         </div>
-        <button id="nf-read-all" type="button" class="btn-link">تعليم الكل</button>
+        <button id="nf-read-all" type="button" class="btn-link">${t("markAllRead")}</button>
       </header>
-
-      ${items.length === 0 ? `<div class="card"><p class="t-sub">لا توجد إشعارات حالياً.</p></div>` : `
+      ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noUrgent")}</p></div>` : `
         <div class="list-card">
           ${items.map((it, idx) => `
             <button type="button" class="list-row nf-row" data-idx="${idx}">
@@ -1562,14 +1835,13 @@ function renderNotifications() {
             </button>`).join("")}
         </div>`}
     </main>
-    ${bottomNavHtml("home")}
   `;
-
+  const root = mountShell("home", html);
   document.getElementById("nf-back").onclick = () => navigate("home");
   document.getElementById("nf-read-all").onclick = () => {
     items.forEach((x) => readNotifs.add(x.id));
     localStorage.setItem("muc_read_notifs", JSON.stringify([...readNotifs]));
-    showToast("تم تعليم جميع الإشعارات كمقروءة");
+    showToast(lang === "en" ? "Marked all as read" : "تم تعليم جميع الإشعارات كمقروءة");
   };
   root.querySelectorAll(".nf-row").forEach((b) => {
     b.onclick = () => {
@@ -1580,25 +1852,24 @@ function renderNotifications() {
       if (it.action) it.action();
     };
   });
-  bindBottomNav(root);
 }
 
 // =========================================================
-// PROCTORED ONLINE QUIZ ENGINE (Clean System UI + Full Anti-Cheat)
+// PROCTORED ONLINE QUIZ ENGINE
 // =========================================================
 function openQuizPreStart(qMeta, course) {
   const prev = document.getElementById("quiz-modal");
   if (prev) prev.remove();
   const r = qMeta.rules || {};
   const rules = [
-    `المدة المحددة ${qMeta.durationMinutes} دقيقة ويُحسب الوقت من السيرفر.`,
-    r.oneQuestionMode ? "يظهر سؤال واحد فقط في كل شاشة." : "",
-    r.preventBacktrack ? "لا يمكن الرجوع للسؤال السابق بعد الانتقال." : "",
-    r.secondsPerQuestion > 0 ? `الوقت المخصص لكل سؤال ${r.secondsPerQuestion} ثانية.` : "",
-    r.requireFullscreen ? "يعمل الاختبار في وضع ملء الشاشة." : "",
-    r.maxTabSwitches > 0 ? `الحد الأقصى لمخالفات مغادرة الشاشة ${r.maxTabSwitches} ثم تسليم تلقائي.` : "",
-    r.preventCopy ? "النسخ والتحديد معطلان مع علامة مائية برقمك الجامعي." : "",
-    r.deviceLock ? "المحاولة مقفولة على هذا الجهاز فقط." : ""
+    lang === "en" ? `Time limit: ${qMeta.durationMinutes} min (server-enforced).` : `المدة المحددة ${qMeta.durationMinutes} دقيقة ويُحسب الوقت من السيرفر.`,
+    r.oneQuestionMode ? (lang === "en" ? "One question displayed per screen." : "يظهر سؤال واحد فقط في كل شاشة.") : "",
+    r.preventBacktrack ? (lang === "en" ? "Backtracking to previous questions is disabled." : "لا يمكن الرجوع للسؤال السابق بعد الانتقال.") : "",
+    r.secondsPerQuestion > 0 ? (lang === "en" ? `${r.secondsPerQuestion} seconds per question.` : `الوقت المخصص لكل سؤال ${r.secondsPerQuestion} ثانية.`) : "",
+    r.requireFullscreen ? (lang === "en" ? "Fullscreen mode is required." : "يعمل الاختبار في وضع ملء الشاشة.") : "",
+    r.maxTabSwitches > 0 ? (lang === "en" ? `Max tab violations: ${r.maxTabSwitches} before auto-submit.` : `الحد الأقصى لمخالفات مغادرة الشاشة ${r.maxTabSwitches} ثم تسليم تلقائي.`) : "",
+    r.preventCopy ? (lang === "en" ? "Copy/paste disabled with Student ID watermark." : "النسخ والتحديد معطلان مع علامة مائية برقمك الجامعي.") : "",
+    r.deviceLock ? (lang === "en" ? "Attempt locked to this device." : "المحاولة مقفولة على هذا الجهاز فقط.") : ""
   ].filter(Boolean);
 
   const modal = document.createElement("div");
@@ -1608,24 +1879,19 @@ function openQuizPreStart(qMeta, course) {
     <div class="modal-inner">
       <div class="screen-head">
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen" style="font-size:20px;">${esc(qMeta.title)}</h1>
+          <h1 class="t-section">${esc(qMeta.title)}</h1>
           <p class="t-sub">${esc(course.courseName)}</p>
         </div>
-        <button id="qp-close" type="button" class="icon-btn" aria-label="إغلاق">${IC.close(20)}</button>
+        <button id="qp-close" type="button" class="icon-btn">${IC.close(20)}</button>
       </div>
-
       <div class="card">
-        <h2 class="t-title">تعليمات الاختبار</h2>
+        <h2 class="t-title">${t("quizRules")}</h2>
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${rules.map((x) => `<p class="t-sub">${esc(x)}</p>`).join("")}
         </div>
-        ${r.requiresCode ? `
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <label for="qp-code" class="t-label">رمز دخول الاختبار</label>
-            <input id="qp-code" class="input" type="text" placeholder="أدخل الرمز" />
-          </div>` : ""}
+        ${r.requiresCode ? `<div style="display:flex;flex-direction:column;gap:8px;"><label class="t-label">${t("accessCode")}</label><input id="qp-code" class="input" type="text" /></div>` : ""}
         <div id="qp-err" class="notice-box danger" style="display:none;"></div>
-        <button id="qp-start" type="button" class="btn btn-primary btn-full">ابدأ الاختبار</button>
+        <button id="qp-start" type="button" class="btn btn-primary btn-full">${t("startQuiz")}</button>
       </div>
     </div>`;
   document.body.appendChild(modal);
@@ -1637,23 +1903,12 @@ function openQuizPreStart(qMeta, course) {
   startBtn.onclick = async () => {
     const codeInp = document.getElementById("qp-code");
     const accessCode = codeInp ? codeInp.value.trim() : "";
-    if (r.requiresCode && !accessCode) {
-      errBox.style.display = "block";
-      errBox.textContent = "أدخل رمز دخول الاختبار أولاً.";
-      return;
-    }
-    startBtn.disabled = true;
-    startBtn.textContent = "جاري تجهيز الأسئلة...";
-    errBox.style.display = "none";
+    if (r.requiresCode && !accessCode) { errBox.style.display = "block"; errBox.textContent = t("accessCode"); return; }
+    startBtn.disabled = true; startBtn.textContent = t("verifying"); errBox.style.display = "none";
 
     let lat, lng;
-    if (r.requireGeofence) {
-      const g = await requestGeo();
-      if (g.ok) { lat = g.lat; lng = g.lng; }
-    }
-    if (r.requireFullscreen && document.documentElement.requestFullscreen) {
-      try { await document.documentElement.requestFullscreen(); } catch {}
-    }
+    if (r.requireGeofence) { const g = await requestGeo(); if (g.ok) { lat = g.lat; lng = g.lng; } }
+    if (r.requireFullscreen && document.documentElement.requestFullscreen) { try { await document.documentElement.requestFullscreen(); } catch {} }
 
     try {
       const res = await fetch(`${API}/api/lms/quizzes/${encodeURIComponent(qMeta.id)}/start`, {
@@ -1664,19 +1919,15 @@ function openQuizPreStart(qMeta, course) {
       const data = await res.json();
       if (!res.ok) {
         if (document.fullscreenElement) try { await document.exitFullscreen(); } catch {}
-        errBox.style.display = "block";
-        errBox.textContent = data.error || "تعذر بدء الاختبار";
-        startBtn.disabled = false;
-        startBtn.textContent = "ابدأ الاختبار";
+        errBox.style.display = "block"; errBox.textContent = data.error || "Error";
+        startBtn.disabled = false; startBtn.textContent = t("startQuiz");
         return;
       }
       modal.remove();
       launchQuizRunner(data);
     } catch (e) {
-      errBox.style.display = "block";
-      errBox.textContent = e.message;
-      startBtn.disabled = false;
-      startBtn.textContent = "ابدأ الاختبار";
+      errBox.style.display = "block"; errBox.textContent = e.message;
+      startBtn.disabled = false; startBtn.textContent = t("startQuiz");
     }
   };
 }
@@ -1700,7 +1951,7 @@ function launchQuizRunner(startData) {
   document.body.appendChild(modal);
 
   const listeners = [];
-  const addSafe = (t, ev, fn) => { t.addEventListener(ev, fn); listeners.push(() => t.removeEventListener(ev, fn)); };
+  const addSafe = (tgt, ev, fn) => { tgt.addEventListener(ev, fn); listeners.push(() => tgt.removeEventListener(ev, fn)); };
   let timer = null;
 
   const teardown = () => {
@@ -1713,32 +1964,23 @@ function launchQuizRunner(startData) {
     if (submitting) return;
     submitting = true;
     teardown();
-    modal.innerHTML = `<div class="modal-inner" style="justify-content:center;text-align:center;"><p class="t-section">جاري تسليم وتصحيح إجاباتك...</p></div>`;
+    modal.innerHTML = `<div class="modal-inner" style="justify-content:center;text-align:center;"><p class="t-section">${t("verifying")}</p></div>`;
     try {
       const res = await fetch(`${API}/api/lms/quizzes/${encodeURIComponent(quiz.id)}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentId: hubData.student.id,
-          studentName: hubData.student.name,
-          deviceId: getDeviceId(),
-          answers,
-          tabSwitches,
-          autoSubmitted,
-          autoReason,
-          violations
-        })
+        body: JSON.stringify({ studentId: hubData.student.id, studentName: hubData.student.name, deviceId: getDeviceId(), answers, tabSwitches, autoSubmitted, autoReason, violations })
       });
       const result = await res.json();
       modal.innerHTML = `
         <div class="modal-inner" style="justify-content:center;">
           <div class="card">
-            <h2 class="t-section">${result.ok ? "تم تسليم الاختبار بنجاح" : "تنبيه أثناء التسليم"}</h2>
+            <h2 class="t-section">${result.ok ? t("submitted") : "Notice"}</h2>
             ${autoReason ? `<p class="t-sub">${esc(autoReason)}</p>` : ""}
             ${result.ok && result.showScore
               ? `<p class="t-screen" style="color:var(--success);">${result.score} / ${result.totalMarks}</p>`
-              : `<p class="t-sub">${result.ok ? "تم حفظ إجابتك بنجاح، وستظهر الدرجة عند إعلانها." : esc(result.error || "")}</p>`}
-            <button id="qr-done" type="button" class="btn btn-primary btn-full">العودة</button>
+              : `<p class="t-sub">${result.ok ? t("pendingGrade") : esc(result.error || "")}</p>`}
+            <button id="qr-done" type="button" class="btn btn-primary btn-full">${t("returnBtn")}</button>
           </div>
         </div>`;
       document.getElementById("qr-done").onclick = async () => {
@@ -1746,10 +1988,7 @@ function launchQuizRunner(startData) {
         await fetchHub(hubData.student.id).catch(() => {});
         render();
       };
-    } catch (e) {
-      showToast(e.message, "danger");
-      modal.remove();
-    }
+    } catch (e) { showToast(e.message, "danger"); modal.remove(); }
   };
 
   const recordViol = (reason) => {
@@ -1759,84 +1998,73 @@ function launchQuizRunner(startData) {
     tabSwitches++;
     violations.push({ at: now, reason });
     const maxT = Number(st.maxTabSwitches) || 0;
-    showToast(`مخالفة (${tabSwitches}${maxT ? ` / ${maxT}` : ""}): ${reason}`, "danger");
-    if (maxT > 0 && tabSwitches >= maxT) submitNow(true, `تجاوز الحد الأقصى للمخالفات (${maxT})`);
+    showToast(`${lang === "en" ? "Violation" : "مخالفة"} (${tabSwitches}${maxT ? ` / ${maxT}` : ""}): ${reason}`, "danger");
+    if (maxT > 0 && tabSwitches >= maxT) submitNow(true, reason);
   };
 
-  addSafe(document, "visibilitychange", () => { if (document.hidden) recordViol("مغادرة تبويب الاختبار"); });
-  addSafe(window, "blur", () => recordViol("تبديل التطبيق أثناء الاختبار"));
-  if (st.requireFullscreen) addSafe(document, "fullscreenchange", () => { if (!document.fullscreenElement && !submitting) recordViol("الخروج من ملء الشاشة"); });
+  addSafe(document, "visibilitychange", () => { if (document.hidden) recordViol(lang === "en" ? "Left quiz tab" : "مغادرة تبويب الاختبار"); });
+  addSafe(window, "blur", () => recordViol(lang === "en" ? "Switched window" : "تبديل التطبيق"));
+  if (st.requireFullscreen) addSafe(document, "fullscreenchange", () => { if (!document.fullscreenElement && !submitting) recordViol(lang === "en" ? "Exited fullscreen" : "الخروج من ملء الشاشة"); });
   if (st.preventCopy) for (const ev of ["copy", "cut", "paste", "contextmenu"]) addSafe(modal, ev, (e) => e.preventDefault());
 
   const wmHtml = st.showWatermark
     ? `<div class="quiz-wm">${Array.from({ length: 18 }, () => `<span>${esc(hubData.student.id)} · ${esc(hubData.student.name)}</span>`).join("")}</div>` : "";
-  const letters = ["أ", "ب", "ج", "د", "هـ", "و"];
+  const letters = lang === "en" ? ["A", "B", "C", "D", "E", "F"] : ["أ", "ب", "ج", "د", "هـ", "و"];
 
   const renderQ = () => {
     const q = qs[idx];
     const pct = Math.round(((idx + 1) / Math.max(1, qs.length)) * 100);
     const isLast = idx >= qs.length - 1;
-
     modal.innerHTML = `
       <div class="modal-inner">
         ${wmHtml}
         <div class="screen-head" style="position:relative;z-index:1;align-items:center;">
-          <button id="qr-exit" type="button" class="icon-btn" aria-label="خروج">${IC.close(20)}</button>
-          <span class="t-title">سؤال ${idx + 1} من ${qs.length}</span>
+          <button id="qr-exit" type="button" class="icon-btn">${IC.close(20)}</button>
+          <span class="t-title">${idx + 1} / ${qs.length}</span>
           <span id="qr-clock" class="status-chip warn">${formatClock(globalSec)}</span>
         </div>
-
-        <div class="bar-track" style="position:relative;z-index:1;">
-          <div class="bar-fill" style="width:${pct}%;"></div>
-        </div>
-
+        <div class="bar-track" style="position:relative;z-index:1;"><div class="bar-fill" style="width:${pct}%;"></div></div>
         <div class="card" style="position:relative;z-index:1;">
-          <p class="t-label">${esc(quiz.title)}${st.secondsPerQuestion > 0 ? ` · المتبقي للسؤال ${qSec} ث` : ""}</p>
+          <p class="t-label">${esc(quiz.title)}${st.secondsPerQuestion > 0 ? ` · ${qSec}s` : ""}</p>
           <h2 class="t-section">${esc(q.text)}</h2>
-          <p class="t-label">اختر إجابة واحدة</p>
+          <p class="t-label">${t("chooseOne")}</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${q.options.map((o, i) => {
               const picked = answers[q.id] !== undefined && Number(answers[q.id]) === Number(o.idx);
-              return `
-                <button type="button" class="opt-btn ${picked ? "selected" : ""}" data-oidx="${o.idx}">
-                  <span class="opt-badge">${letters[i] || i + 1}</span>
-                  <span>${esc(o.text)}</span>
-                </button>`;
+              return `<button type="button" class="opt-btn ${picked ? "selected" : ""}" data-oidx="${o.idx}"><span class="opt-badge">${letters[i] || i + 1}</span><span>${esc(o.text)}</span></button>`;
             }).join("")}
           </div>
         </div>
-
         <div style="margin-top:auto;position:relative;z-index:1;display:grid;grid-template-columns:${!st.preventBacktrack && idx > 0 ? "1fr 1fr" : "1fr"};gap:8px;">
-          ${!st.preventBacktrack && idx > 0 ? `<button id="qr-prev" type="button" class="btn btn-secondary btn-full">السابق</button>` : ""}
+          ${!st.preventBacktrack && idx > 0 ? `<button id="qr-prev" type="button" class="btn btn-secondary btn-full">${t("prev")}</button>` : ""}
           ${isLast
-            ? `<button id="qr-submit" type="button" class="btn btn-success btn-full">تسليم الاختبار</button>`
-            : `<button id="qr-next" type="button" class="btn btn-primary btn-full">التالي</button>`}
+            ? `<button id="qr-submit" type="button" class="btn btn-success btn-full">${t("submitQuiz")}</button>`
+            : `<button id="qr-next" type="button" class="btn btn-primary btn-full">${t("next")}</button>`}
         </div>
       </div>`;
 
-    document.getElementById("qr-exit").onclick = () => { if (confirm("الخروج الآن سيقوم بتسليم إجاباتك الحالية. متأكد؟")) submitNow(false, ""); };
+    document.getElementById("qr-exit").onclick = () => { if (confirm(lang === "en" ? "Exit and submit current answers?" : "الخروج الآن سيقوم بتسليم إجاباتك الحالية. متأكد؟")) submitNow(false, ""); };
     modal.querySelectorAll(".opt-btn").forEach((b) => { b.onclick = () => { answers[q.id] = Number(b.dataset.oidx); renderQ(); }; });
     const pv = document.getElementById("qr-prev");
     if (pv) pv.onclick = () => { idx--; renderQ(); };
     const nx = document.getElementById("qr-next");
     if (nx) nx.onclick = () => { idx++; if (st.secondsPerQuestion > 0) qSec = Number(st.secondsPerQuestion); renderQ(); };
     const sb = document.getElementById("qr-submit");
-    if (sb) sb.onclick = () => { if (confirm(`تأكيد تسليم الاختبار؟ أجبت على ${Object.keys(answers).length} من ${qs.length}.`)) submitNow(false, ""); };
+    if (sb) sb.onclick = () => { if (confirm(lang === "en" ? `Submit quiz now? (${Object.keys(answers).length}/${qs.length})` : `تأكيد تسليم الاختبار؟ أجبت على ${Object.keys(answers).length} من ${qs.length}.`)) submitNow(false, ""); };
   };
 
   renderQ();
-
   timer = setInterval(() => {
     if (submitting) return;
     globalSec--;
     const ck = document.getElementById("qr-clock");
     if (ck) ck.textContent = formatClock(globalSec);
-    if (globalSec <= 0) { submitNow(true, "انتهى الوقت المحدد للاختبار"); return; }
+    if (globalSec <= 0) { submitNow(true, lang === "en" ? "Time expired" : "انتهى الوقت"); return; }
     if (st.secondsPerQuestion > 0) {
       qSec--;
       if (qSec <= 0) {
         if (idx < qs.length - 1) { idx++; qSec = Number(st.secondsPerQuestion); renderQ(); }
-        else submitNow(true, "انتهى وقت السؤال الأخير");
+        else submitNow(true, lang === "en" ? "Question time expired" : "انتهى وقت السؤال الأخير");
       }
     }
   }, 1000);
@@ -1846,6 +2074,7 @@ function launchQuizRunner(startData) {
 // ROUTER & BOOTSTRAP
 // =========================================================
 function render() {
+  applyDocPrefs();
   if (!hubData) return renderLogin();
   if (route === "courses") return renderCourses();
   if (route === "course") return renderCourseDetail();
@@ -1860,6 +2089,7 @@ function render() {
 }
 
 async function bootstrap() {
+  applyDocPrefs();
   const params = new URLSearchParams(window.location.search);
   const qSession = params.get("session");
   const qPin = params.get("pin");
