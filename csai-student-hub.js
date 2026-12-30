@@ -2052,6 +2052,8 @@ function renderProfile() {
             </div>
           </section>
 
+          <div id="pf-storage-slot"></div>
+
           <button id="pf-logout" type="button" class="btn btn-danger btn-full">${t("signOut")}</button>
           <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
         </div>
@@ -2060,6 +2062,7 @@ function renderProfile() {
   `;
 
   mountShell("profile", html);
+  if (window.MUC_STORAGE_MGR) window.MUC_STORAGE_MGR.mount(document.getElementById("pf-storage-slot"));
   document.getElementById("pf-refresh").onclick = async () => { await fetchHub(hubData.student.id).catch(() => {}); renderProfile(); };
   document.getElementById("pf-grades").onclick = () => navigate("grades");
   document.getElementById("pf-history").onclick = () => navigate("history");

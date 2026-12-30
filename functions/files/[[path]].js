@@ -1,4 +1,4 @@
-// MUC CSAI Clean File Proxy (/files/d/<driveId>/<name> & /files/w/<fileId>/<name>)
+// MUC CSAI Clean File Proxy + Cloudflare Edge Cache Shield (/files/d/<driveId>/<name> & /files/w/<fileId>/<name>)
 const WORKER_ORIGIN = "https://muc-csai-api.ahmedmohamedhosny100.workers.dev";
 
 function guessContentType(name, fallback) {
@@ -23,7 +23,27 @@ export async function onRequestGet(context) {
   const id = decodeURIComponent(parts[1]);
   const rawName = parts[2] ? decodeURIComponent(parts.slice(2).join("/")) : "lecture.pdf";
   const safeName = rawName.replace(/[\r\n"]/g, "_");
-  const isDownload = new URL(context.request.url).searchParams.get("dl") === "1";
+  const reqUrl = new URL(context.request.url);
+  const isDownload = reqUrl.searchParams.get("dl") === "1";
+
+  // Normalized Edge Cache Key (shared between preview & download so Drive is hit ONCE per PoP)
+  const cacheKey = new Request(reqUrl.origin + reqUrl.pathname, { method: "GET" });
+  const edgeCache = typeof caches !== "undefined" && caches.default ? caches.default : null;
+
+  if (edgeCache) {
+    try {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached && cached.ok) {
+        const hitHeaders = new Headers(cached.headers);
+        hitHeaders.set(
+          "Content-Disposition",
+          `${isDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(safeName)}`
+        );
+        hitHeaders.set("X-MUC-Cache", "HIT");
+        return new Response(cached.body, { status: 200, headers: hitHeaders });
+      }
+    } catch (_) {}
+  }
 
   let upstreamUrl = "";
   if (kind === "d") {
@@ -37,7 +57,7 @@ export async function onRequestGet(context) {
   let res = await fetch(upstreamUrl, { redirect: "follow" });
 
   // التعامل مع صفحة تأكيد الفيروسات لملفات Google Drive الكبيرة
-  const ct = res.headers.get("content-type") || "";
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
   if (kind === "d" && ct.includes("text/html")) {
     const html = await res.text();
     const confirmMatch = html.match(/name="confirm"\s+value="([^"]+)"/i) || html.match(/confirm=([0-9A-Za-z_\-]+)/i);
@@ -55,12 +75,40 @@ export async function onRequestGet(context) {
     return new Response("File not found", { status: res.status });
   }
 
-  const finalType = guessContentType(safeName, res.headers.get("content-type"));
-  const headers = new Headers();
-  headers.set("Content-Type", finalType);
-  headers.set("Content-Disposition", `${isDownload ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
-  headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.set("X-MUC-Source", "portal");
+  // تأكد ألا نُخزّن صفحة خطأ HTML بالخطأ في كاش السيرفر
+  const finalUpstreamCt = (res.headers.get("content-type") || "").toLowerCase();
+  if (kind === "d" && finalUpstreamCt.includes("text/html")) {
+    return new Response("Upstream returned HTML instead of file.", { status: 502 });
+  }
 
-  return new Response(res.body, { status: 200, headers });
+  const finalType = guessContentType(safeName, res.headers.get("content-type"));
+  const baseHeaders = new Headers();
+  baseHeaders.set("Content-Type", finalType);
+  baseHeaders.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+  baseHeaders.set("Cache-Control", "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400");
+  baseHeaders.set("X-MUC-Source", "portal");
+  baseHeaders.set("X-MUC-Cache", "MISS");
+
+  const cl = res.headers.get("content-length");
+  if (cl) baseHeaders.set("Content-Length", cl);
+
+  const baseRes = new Response(res.body, { status: 200, headers: baseHeaders });
+
+  // حفظ نسخة في Cloudflare Edge Cache بالخلفية (مجاني تماماً ويحمي Google Drive وقت الامتحانات)
+  if (edgeCache && context.waitUntil) {
+    try {
+      const lenNum = cl ? Number(cl) : 0;
+      if (!lenNum || lenNum <= 50 * 1024 * 1024) {
+        const toCache = baseRes.clone();
+        context.waitUntil(edgeCache.put(cacheKey, toCache).catch(() => {}));
+      }
+    } catch (_) {}
+  }
+
+  if (!isDownload) {
+    return baseRes;
+  }
+  const dlHeaders = new Headers(baseRes.headers);
+  dlHeaders.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+  return new Response(baseRes.body, { status: 200, headers: dlHeaders });
 }
