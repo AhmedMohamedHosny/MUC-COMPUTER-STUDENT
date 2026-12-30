@@ -1994,3 +1994,11 @@ body.dark .meta-pill.accent { color: #FDE047; }
     bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+/* MUC_CSAI_FULLWIDTH_V82: Full-width edge-to-edge desktop layout */
+@media (min-width: 900px) {
+  .topbar-inner { max-width: none !important; width: 100% !important; padding: 0 28px !important; }
+  .screen { max-width: none !important; width: 100% !important; padding: 22px 28px 44px !important; }
+  .course-workspace-grid { grid-template-columns: 300px 1fr !important; gap: 24px !important; }
+  .course-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important; }
+}

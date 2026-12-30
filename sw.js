@@ -1,4 +1,4 @@
-const CACHE_NAME = "muc-csai-student-v8.1";
+﻿const CACHE_NAME = "muc-csai-student-v8.2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -32,3 +32,4 @@ self.addEventListener("fetch", (e) => {
     }).catch(() => caches.match(e.request))
   );
 });
+
