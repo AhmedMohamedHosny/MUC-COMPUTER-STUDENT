@@ -1,7 +1,7 @@
-﻿const CACHE_NAME = "muc-csai-student-v8.3";
+﻿const CACHE_NAME = "muc-csai-student-v8.4";
 const ASSETS = [
   "./",
-  "./index.html",
+  "./index.html", "./csai-file-viewer.js", "./csai-footer-legal.js",
   "./styles.css",
   "./config.js",
   "./csai-student-hub.js",
@@ -45,6 +45,21 @@ self.addEventListener("fetch", (event) => {
         if (cached) return cached;
         const net = await fetch(event.request);
         if (net && net.ok) cache.put(url.pathname, net.clone());
+        return net;
+      })
+    );
+  }
+});
+
+self.addEventListener("fetch", (event) => {
+  const url = event.request.url || "";
+  if (event.request.method === "GET" && url.includes("cdnjs.cloudflare.com/ajax/libs/pdf.js/")) {
+    event.respondWith(
+      caches.open("muc-csai-offline-files-v1").then(async (cache) => {
+        const hit = await cache.match(url);
+        if (hit) return hit;
+        const net = await fetch(event.request);
+        if (net && net.ok) cache.put(url, net.clone());
         return net;
       })
     );
