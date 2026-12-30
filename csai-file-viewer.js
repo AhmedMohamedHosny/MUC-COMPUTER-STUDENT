@@ -1,8 +1,11 @@
-// MUC CSAI In-App File Viewer & Offline Cache Engine (v8.4 - Mobile PDF.js Offline Support)
+// MUC CSAI In-App File Viewer & Offline Cache Engine (v8.8 - Crisp Arabic PDF + 2-Finger Pinch-to-Zoom)
 (function () {
   const OFFLINE_CACHE = "muc-csai-offline-files-v1";
-  const PDFJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-  const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  const PDFJS_URL = PDFJS_BASE + "pdf.min.js";
+  const PDFJS_WORKER = PDFJS_BASE + "pdf.worker.min.js";
+  const CMAP_URL = PDFJS_BASE + "cmaps/";
+  const STD_FONT_URL = PDFJS_BASE + "standard_fonts/";
   let cachedSet = new Set();
   let pdfJsPromise = null;
   let workerBlobUrl = null;
@@ -148,39 +151,63 @@
 
   async function renderPdfOnMobile(arrayBuffer, bodyEl) {
     const pdfjsLib = await loadPdfJs();
-    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
+    const pdf = await pdfjsLib.getDocument({
+      data: new Uint8Array(arrayBuffer.slice(0)),
+      cMapUrl: CMAP_URL,
+      cMapPacked: true,
+      standardFontDataUrl: STD_FONT_URL,
+      useSystemFonts: false,
+      isEvalSupported: false
+    }).promise;
+
     let zoom = 1.0;
+    const MIN_ZOOM = 0.75;
+    const MAX_ZOOM = 3.5;
     let renderToken = 0;
 
+    // CRITICAL FOR ARABIC PDF: force dir="ltr" on the PDF viewport & canvases so
+    // HTML5 Canvas ctx.direction does NOT inherit dir="rtl" from <html dir="rtl">!
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;width:100%;height:100%;">
-        <div style="display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 12px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12.5px;font-weight:700;">
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12.5px;font-weight:700;user-select:none;">
           <button id="mfv-zout" type="button" style="background:#334155;color:#fff;border:none;width:32px;height:30px;border-radius:8px;font-size:16px;font-weight:800;cursor:pointer;">−</button>
-          <span id="mfv-page-info">${pdf.numPages} صفحة</span>
+          <button id="mfv-zreset" type="button" title="إعادة الحجم 100%" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);padding:4px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">
+            <span id="mfv-page-info">${pdf.numPages} صفحة (100%)</span>
+          </button>
           <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:32px;height:30px;border-radius:8px;font-size:16px;font-weight:800;cursor:pointer;">+</button>
         </div>
-        <div id="mfv-pages" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 8px 32px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#1e293b;"></div>
+        <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:12px 8px 36px;background:#1e293b;">
+          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:0 0;will-change:transform;min-width:100%;"></div>
+        </div>
       </div>
     `;
 
-    const pagesWrap = bodyEl.querySelector("#mfv-pages");
+    const scroller = bodyEl.querySelector("#mfv-pages");
+    const stage = bodyEl.querySelector("#mfv-stage");
     const infoEl = bodyEl.querySelector("#mfv-page-info");
 
-    async function drawAllPages() {
+    async function drawAllPages(preserveAnchor) {
       const myToken = ++renderToken;
-      pagesWrap.innerHTML = "";
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const containerW = Math.max(280, Math.min(window.innerWidth - 20, 860));
+      const oldW = stage.scrollWidth || 1;
+      const oldH = stage.scrollHeight || 1;
+      const relX = preserveAnchor ? (scroller.scrollLeft + scroller.clientWidth / 2) / oldW : 0.5;
+      const relY = preserveAnchor ? (scroller.scrollTop + scroller.clientHeight / 2) / oldH : 0;
+
+      const dpr = Math.min(window.devicePixelRatio || 1.5, 2.5);
+      const containerW = Math.max(280, Math.min(window.innerWidth - 18, 860));
+
+      const frag = document.createDocumentFragment();
+      const canvases = [];
 
       for (let num = 1; num <= pdf.numPages; num++) {
         if (myToken !== renderToken) return;
-        infoEl.textContent = `صفحة ${num} / ${pdf.numPages}`;
         const page = await pdf.getPage(num);
         const baseVp = page.getViewport({ scale: 1 });
         const fitScale = (containerW / baseVp.width) * zoom;
         const viewport = page.getViewport({ scale: fitScale });
 
         const canvas = document.createElement("canvas");
+        canvas.dir = "ltr";
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         canvas.style.width = Math.floor(viewport.width) + "px";
@@ -188,20 +215,110 @@
         canvas.style.background = "#fff";
         canvas.style.borderRadius = "8px";
         canvas.style.boxShadow = "0 6px 20px rgba(0,0,0,0.35)";
-        pagesWrap.appendChild(canvas);
-
-        const ctx = canvas.getContext("2d");
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        await page.render({ canvasContext: ctx, viewport }).promise;
+        canvas.style.flexShrink = "0";
+        frag.appendChild(canvas);
+        canvases.push({ num, page, canvas, viewport });
       }
+
+      if (myToken !== renderToken) return;
+      stage.style.transform = "";
+      stage.innerHTML = "";
+      stage.style.width = zoom > 1 ? Math.ceil(containerW * zoom + 16) + "px" : "100%";
+      stage.appendChild(frag);
+
+      if (preserveAnchor) {
+        const newW = stage.scrollWidth || 1;
+        const newH = stage.scrollHeight || 1;
+        scroller.scrollLeft = Math.max(0, relX * newW - scroller.clientWidth / 2);
+        scroller.scrollTop = Math.max(0, relY * newH - scroller.clientHeight / 2);
+      }
+
+      for (const item of canvases) {
+        if (myToken !== renderToken) return;
+        infoEl.textContent = `صفحة ${item.num} / ${pdf.numPages}`;
+        const ctx = item.canvas.getContext("2d");
+        ctx.direction = "ltr";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        await item.page.render({ canvasContext: ctx, viewport: item.viewport }).promise;
+      }
+
       if (myToken === renderToken) {
         infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
       }
     }
 
-    bodyEl.querySelector("#mfv-zin").onclick = () => { zoom = Math.min(2.2, +(zoom + 0.25).toFixed(2)); drawAllPages(); };
-    bodyEl.querySelector("#mfv-zout").onclick = () => { zoom = Math.max(0.75, +(zoom - 0.25).toFixed(2)); drawAllPages(); };
-    await drawAllPages();
+    // ===== Native 2-Finger Pinch-to-Zoom + Double-Tap Zoom =====
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let pinchLiveScale = 1;
+    let pinching = false;
+    let lastTapTime = 0;
+
+    function touchDist(t1, t2) {
+      const dx = t1.clientX - t2.clientX;
+      const dy = t1.clientY - t2.clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    scroller.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        pinching = true;
+        pinchStartDist = touchDist(e.touches[0], e.touches[1]) || 1;
+        pinchStartZoom = zoom;
+        pinchLiveScale = 1;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - lastTapTime < 280) {
+          e.preventDefault();
+          zoom = zoom > 1.25 ? 1.0 : 1.9;
+          drawAllPages(true);
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+        }
+      }
+    }, { passive: false });
+
+    scroller.addEventListener("touchmove", (e) => {
+      if (!pinching || e.touches.length !== 2) return;
+      e.preventDefault();
+      const curDist = touchDist(e.touches[0], e.touches[1]);
+      const rawFactor = curDist / pinchStartDist;
+      const targetZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinchStartZoom * rawFactor));
+      pinchLiveScale = targetZoom / pinchStartZoom;
+      stage.style.transform = `scale(${pinchLiveScale.toFixed(4)})`;
+      infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(targetZoom * 100)}%)`;
+    }, { passive: false });
+
+    const finishPinch = () => {
+      if (!pinching) return;
+      pinching = false;
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +(pinchStartZoom * pinchLiveScale).toFixed(2)));
+      stage.style.transform = "";
+      if (Math.abs(nextZoom - zoom) >= 0.05) {
+        zoom = nextZoom;
+        drawAllPages(true);
+      } else {
+        infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
+      }
+    };
+    scroller.addEventListener("touchend", finishPinch);
+    scroller.addEventListener("touchcancel", finishPinch);
+
+    bodyEl.querySelector("#mfv-zin").onclick = () => {
+      zoom = Math.min(MAX_ZOOM, +(zoom + 0.25).toFixed(2));
+      drawAllPages(true);
+    };
+    bodyEl.querySelector("#mfv-zout").onclick = () => {
+      zoom = Math.max(MIN_ZOOM, +(zoom - 0.25).toFixed(2));
+      drawAllPages(true);
+    };
+    bodyEl.querySelector("#mfv-zreset").onclick = () => {
+      zoom = 1.0;
+      drawAllPages(false);
+    };
+
+    await drawAllPages(false);
   }
 
   async function openInAppViewer(proxyUrl, title) {

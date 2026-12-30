@@ -20,6 +20,13 @@
       const st = document.createElement("style");
       st.id = "muc-legal-style";
       st.textContent = `
+        
+        @media (max-width: 899px) {
+          .muc-pro-footer {
+            padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+          }
+        }
+
         .muc-pro-footer {
           margin-top: 28px;
           padding: 20px 16px 28px;
