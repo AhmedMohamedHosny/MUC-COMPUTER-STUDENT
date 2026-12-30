@@ -443,12 +443,72 @@ function getLockedSid() {
   return "";
 }
 
+// MUC_RESILIENT_DEVICE_V89: Triple-redundant Device ID (localStorage + Cookie + IndexedDB)
+function _readCookieDevId() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)muc_dev_id=([^;]+)/);
+    return m ? decodeURIComponent(m[1]).trim() : "";
+  } catch { return ""; }
+}
+function _writeCookieDevId(val) {
+  try {
+    document.cookie = "muc_dev_id=" + encodeURIComponent(val) + "; max-age=315360000; path=/; SameSite=Lax; Secure";
+  } catch {}
+}
+function _openDevDb() {
+  return new Promise((resolve) => {
+    if (!("indexedDB" in window)) return resolve(null);
+    try {
+      const req = indexedDB.open("muc_csai_persist_v1", 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+async function _readIdbDevId() {
+  const db = await _openDevDb();
+  if (!db) return "";
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("kv", "readonly");
+      const r = tx.objectStore("kv").get("muc_device_id");
+      r.onsuccess = () => resolve(String(r.result || "").trim());
+      r.onerror = () => resolve("");
+    } catch { resolve(""); }
+  });
+}
+async function _writeIdbDevId(val) {
+  const db = await _openDevDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(val, "muc_device_id");
+  } catch {}
+}
+function _persistDevIdEverywhere(val) {
+  if (!val) return;
+  try { localStorage.setItem("muc_device_id", val); } catch {}
+  _writeCookieDevId(val);
+  _writeIdbDevId(val);
+}
+async function hydrateDeviceId() {
+  let d = "";
+  try { d = (localStorage.getItem("muc_device_id") || localStorage.getItem("deviceId") || "").trim(); } catch {}
+  if (!d) d = _readCookieDevId();
+  if (!d) d = await _readIdbDevId();
+  if (!d) d = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  _persistDevIdEverywhere(d);
+  return d;
+}
 function getDeviceId() {
-  let d = localStorage.getItem("muc_device_id") || localStorage.getItem("deviceId");
-  if (!d) {
-    d = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem("muc_device_id", d);
-  }
+  let d = "";
+  try { d = (localStorage.getItem("muc_device_id") || localStorage.getItem("deviceId") || "").trim(); } catch {}
+  if (!d) d = _readCookieDevId();
+  if (!d) d = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  _persistDevIdEverywhere(d);
   return d;
 }
 
@@ -485,14 +545,65 @@ function requestGeo() {
   });
 }
 
+let isOfflineMode = false;
+
+function _hubCacheKey(studentId) {
+  return "muc_csai_hub_cache_v1_" + String(studentId || "").trim();
+}
+function _saveHubCache(studentId, data) {
+  try {
+    localStorage.setItem(_hubCacheKey(studentId), JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {}
+}
+function _loadHubCache(studentId) {
+  try {
+    const raw = localStorage.getItem(_hubCacheKey(studentId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.data ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchHub(studentId) {
-  const res = await fetch(`${API}/api/student/hub/${encodeURIComponent(studentId)}`);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || (lang === "en" ? "Student ID not found" : "الرقم الجامعي غير مسجل في المنظومة"));
-  hubData = data;
-  localStorage.setItem("muc_csai_locked_sid", studentId);
-  localStorage.setItem("muc_student_id", studentId);
-  return data;
+  const tok = localStorage.getItem("muc_csai_student_token") || "";
+  try {
+    const res = await fetch(`${API}/api/student/hub/${encodeURIComponent(studentId)}`, {
+      headers: tok ? { Authorization: `Bearer ${tok}` } : {}
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 401 || data.code === "AUTH_REQUIRED") {
+        localStorage.removeItem("muc_csai_student_token");
+        localStorage.removeItem("muc_csai_locked_sid");
+        localStorage.removeItem("muc_student_id");
+      }
+      throw new Error(data.error || (lang === "en" ? "Student ID not found" : "الرقم الجامعي غير مسجل في المنظومة"));
+    }
+    hubData = data;
+    isOfflineMode = false;
+    _saveHubCache(studentId, data);
+    localStorage.setItem("muc_csai_locked_sid", studentId);
+    localStorage.setItem("muc_student_id", studentId);
+    return data;
+  } catch (err) {
+    const isNetErr = !navigator.onLine || err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(err && err.message || ""));
+    if (isNetErr) {
+      const cached = _loadHubCache(studentId);
+      if (cached) {
+        hubData = cached;
+        isOfflineMode = true;
+        return cached;
+      }
+      throw new Error(
+        lang === "en"
+          ? "No internet connection. Connect once to sign in and save your courses for offline study."
+          : "لا يوجد اتصال بالإنترنت حالياً. يرجى الاتصال بالإنترنت مرة واحدة لتسجيل الدخول وحفظ مقرراتك للأوفلاين."
+      );
+    }
+    throw err;
+  }
 }
 
 function getStats() {
@@ -760,6 +871,12 @@ function mountShell(activeNavKey, innerScreenHtml) {
     </header>
 
     <div class="main-area">
+      ${isOfflineMode ? `
+        <div id="muc-offline-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#0f172a;color:#f8fafc;padding:9px 14px;border-radius:12px;margin:10px 14px 0;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.35);">
+          <span>📡 ${lang === "en" ? "Offline Mode — Open your saved lectures & PDFs without internet" : "وضع الأوفلاين — يمكنك تصفح مقرراتك وفتح المحاضرات المحفوظة بدون إنترنت"}</span>
+          <button id="muc-retry-online" type="button" style="background:#0284c7;color:#fff;border:none;padding:5px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">${lang === "en" ? "↻ Reconnect" : "↻ إعادة الاتصال"}</button>
+        </div>
+      ` : ""}
       ${innerScreenHtml}
       <footer class="portal-footer">
         <span>${t("engFooter")}</span>
@@ -2431,6 +2548,7 @@ function render() {
 }
 
 async function bootstrap() {
+  await hydrateDeviceId();
   applyDocPrefs();
   const params = new URLSearchParams(window.location.search);
   const qSession = params.get("session");
