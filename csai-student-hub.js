@@ -1645,10 +1645,16 @@ function parseScannedQr(rawText) {
 }
 
 const VERIFICATION_SHAPES = [
-  { id: "green_triangle", ar: "مثلث أخضر", en: "Green triangle", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,8 58,54 6,54" fill="#0F9D58"/></svg>` },
-  { id: "blue_circle", ar: "دائرة زرقاء", en: "Blue circle", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#1D4E89"/></svg>` },
-  { id: "yellow_star", ar: "نجمة صفراء", en: "Yellow star", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="32,6 40,24 59,26 44,39 48,58 32,48 16,58 20,39 5,26 24,24" fill="#B45309"/></svg>` },
-  { id: "red_square", ar: "مربع أحمر", en: "Red square", svg: `<svg width="44" height="44" viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="10" fill="#8B1A2B"/></svg>` }
+  { id: "green_triangle", ar: "مثلث أخضر", en: "Green Triangle", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><polygon points="32,8 58,54 6,54" fill="#16A34A"/></svg>` },
+  { id: "blue_circle", ar: "دائرة زرقاء", en: "Blue Circle", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#2563EB"/></svg>` },
+  { id: "yellow_star", ar: "نجمة صفراء", en: "Yellow Star", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><polygon points="32,6 40,24 59,26 44,39 48,58 32,48 16,58 20,39 5,26 24,24" fill="#EAB308"/></svg>` },
+  { id: "red_square", ar: "مربع أحمر", en: "Red Square", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="10" fill="#DC2626"/></svg>` },
+  { id: "purple_diamond", ar: "معين بنفسجي", en: "Purple Diamond", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><polygon points="32,5 59,32 32,59 5,32" fill="#9333EA"/></svg>` },
+  { id: "pink_heart", ar: "قلب وردي", en: "Pink Heart", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><path d="M32 56S8 41 8 22a13 13 0 0 1 24-7 13 13 0 0 1 24 7c0 19-24 34-24 34z" fill="#EC4899"/></svg>` },
+  { id: "cyan_hexagon", ar: "سداسي سماوي", en: "Cyan Hexagon", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><polygon points="32,5 56,18 56,46 32,59 8,46 8,18" fill="#06B6D4"/></svg>` },
+  { id: "orange_moon", ar: "هلال برتقالي", en: "Orange Crescent", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><path d="M44 48A22 22 0 1 1 32 8a17 17 0 0 0 18 32 22 22 0 0 1-6 8z" fill="#F97316"/></svg>` },
+  { id: "teal_pentagon", ar: "خماسي فيروزي", en: "Teal Pentagon", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><polygon points="32,6 58,24 48,56 16,56 6,24" fill="#0D9488"/></svg>` },
+  { id: "slate_shield", ar: "درع رمادي", en: "Gray Shield", svg: `<svg width="36" height="36" viewBox="0 0 64 64"><path d="M32 6L54 15v16c0 15-10 24-22 27C20 55 10 46 10 31V15z" fill="#64748B"/></svg>` }
 ];
 
 async function startQrCamera() {
@@ -1756,7 +1762,6 @@ function renderAttendance() {
       <button id="att-recheck-geo" type="button" class="btn btn-secondary btn-full">${t("recheckGeo")}</button>
     `;
   } else if (attStep === 2) {
-    const secLeft = 10 - (Math.floor(Date.now() / 1000) % 10);
     body = `
       <div class="seg-row">
         <button id="mode-code" type="button" class="seg-btn ${attMode === "code" ? "active" : ""}">${IC.hash(20)}<span>${t("codeTab")}</span></button>
@@ -1766,13 +1771,12 @@ function renderAttendance() {
         <div class="card">
           <div class="section-head">
             <span class="t-label">${t("step2Code")}</span>
-            <span id="att-sec-txt" class="t-label">${lang === "en" ? `Refreshes in ${secLeft}s` : `يتجدد خلال ${secLeft} ثوانٍ`}</span>
+            <span class="status-chip ok">${lang === "en" ? "Live code" : "رمز متجدد"}</span>
           </div>
           <p class="t-sub">${t("enterCodeHint")}</p>
           <div class="code-grid">
             ${Array.from({ length: 6 }, (_, i) => `<div class="code-cell ${i === attPin.length ? "focus" : ""}">${attPin[i] || ""}</div>`).join("")}
           </div>
-          <div class="bar-track"><div id="att-sec-bar" class="bar-fill warn" style="width:${(secLeft / 10) * 100}%;"></div></div>
           <div class="keypad">
             ${["1","2","3","4","5","6","7","8","9","","0","del"].map((k) => {
               if (!k) return `<div></div>`;
@@ -1788,15 +1792,6 @@ function renderAttendance() {
           <p class="t-sub">${t("scanQrHint")}</p>
         </div>`}
     `;
-    if (attMode === "code") {
-      attTimer = setInterval(() => {
-        const s = 10 - (Math.floor(Date.now() / 1000) % 10);
-        const lbl = document.getElementById("att-sec-txt");
-        const bar = document.getElementById("att-sec-bar");
-        if (lbl) lbl.textContent = lang === "en" ? `Refreshes in ${s}s` : `يتجدد خلال ${s} ثوانٍ`;
-        if (bar) bar.style.width = `${(s / 10) * 100}%`;
-      }, 500);
-    }
   } else if (attStep === 3) {
     body = `
       <div class="card">

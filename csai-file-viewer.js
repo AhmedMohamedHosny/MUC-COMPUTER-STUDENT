@@ -522,11 +522,12 @@
         else ctx.rect(rx, ry, rw, rh);
 
         if (isPeeked) {
-          ctx.fillStyle = "rgba(15, 23, 42, 0.08)";
+          // Subtle faint ghost trace ("أثر خفيف") — text underneath stays 100% crisp & readable
+          ctx.fillStyle = "rgba(245, 158, 11, 0.07)";
           ctx.fill();
           ctx.setLineDash([5, 4]);
-          ctx.strokeStyle = "#f59e0b";
-          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.62)";
+          ctx.lineWidth = 1.4;
           ctx.stroke();
         } else {
           ctx.fillStyle = it.color || "#0f172a";
@@ -706,7 +707,7 @@
         hint = en ? "Tap anywhere on a page to place a text note" : "اضغط في أي مكان بالصفحة لكتابة ملاحظة نصية";
       } else if (activeTool === "hide") {
         palette = HIDE_COLORS; curCol = hideColor; onPick = (c) => { hideColor = c; updateToolUI(); };
-        hint = en ? "Drag a box over text to hide it for memorization" : "اسحب مربعاً فوق النص لإخفائه للحفظ (اضغط عليه في وضع القراءة لكشفه)";
+        hint = en ? "Drag to hide text · Tap any box or tap Hide again to peek/re-hide" : "اسحب مربعاً لإخفاء النص · اضغط على المربع أو على زر الإخفاء مجدداً للكشف بأثر خفيف/الإخفاء";
       } else if (activeTool === "eraser") {
         hint = en ? "Tap or drag over any mark/box to erase it" : "اضغط أو امسح فوق أي تظليل أو خط أو مربع لحذفه";
       }
@@ -743,7 +744,14 @@
 
     annoBar.querySelectorAll("[data-tool]").forEach((b) => {
       b.onclick = () => {
-        activeTool = b.dataset.tool;
+        const nextTool = b.dataset.tool;
+        // Pressing Hide Box button again while active toggles Reveal (faint trace) <-> Hide All!
+        if (nextTool === "hide" && activeTool === "hide" && countHideBoxes() > 0) {
+          toggleRevealAll();
+          if (navigator.vibrate) try { navigator.vibrate(9); } catch {}
+          return;
+        }
+        activeTool = nextTool;
         updateToolUI();
       };
     });
@@ -940,7 +948,19 @@
 
       if (item.type === "hide") {
         if (Math.abs(item.x2 - item.x1) < 0.02 || Math.abs(item.y2 - item.y1) < 0.012) {
-          drawAnnotationsForPage(entry, null);
+          // Quick tap without dragging while on Hide tool -> toggle existing Hide Box (peek with faint trace <-> re-hide)!
+          const list = annotations[entry.num] || [];
+          let toggled = false;
+          for (let i = list.length - 1; i >= 0; i--) {
+            const ex = list[i];
+            if (ex.type === "hide" && hitTestItem(ex, item.x1, item.y1)) {
+              toggleSingleHideBox(ex.id);
+              toggled = true;
+              break;
+            }
+          }
+          if (!toggled) drawAnnotationsForPage(entry, null);
+          else redrawAllAnnotations();
           return;
         }
       }
@@ -952,6 +972,24 @@
       syncPeekButtons();
     }
 
+    function toggleSingleHideBox(boxId) {
+      if (revealAllHidden) {
+        // Switch from global reveal to per-box state with all OTHER boxes still revealed, and THIS box hidden again
+        revealAllHidden = false;
+        peekedIds.clear();
+        for (const arr of Object.values(annotations)) {
+          if (!Array.isArray(arr)) continue;
+          for (const it of arr) {
+            if (it.type === "hide" && it.id !== boxId) peekedIds.add(it.id);
+          }
+        }
+      } else {
+        if (peekedIds.has(boxId)) peekedIds.delete(boxId);
+        else peekedIds.add(boxId);
+      }
+      if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+    }
+
     function handlePanSingleTap(cx, cy) {
       const hit = findEntryAtClient(cx, cy);
       if (!hit) return false;
@@ -959,10 +997,8 @@
       for (let i = list.length - 1; i >= 0; i--) {
         const it = list[i];
         if (it.type === "hide" && hitTestItem(it, hit.nx, hit.ny)) {
-          if (peekedIds.has(it.id)) peekedIds.delete(it.id);
-          else peekedIds.add(it.id);
-          if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
-          drawAnnotationsForPage(hit.entry, null);
+          toggleSingleHideBox(it.id);
+          redrawAllAnnotations();
           return true;
         }
       }
