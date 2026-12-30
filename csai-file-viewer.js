@@ -1,4 +1,4 @@
-// MUC CSAI In-App File Viewer & Offline Cache Engine (v8.8 - Crisp Arabic PDF + 2-Finger Pinch-to-Zoom)
+// MUC CSAI In-App File Viewer & Offline Cache Engine (v9.0 - Heavy Native Pinch-Zoom + Crisp Arabic PDF)
 (function () {
   const OFFLINE_CACHE = "muc-csai-offline-files-v1";
   const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
@@ -161,12 +161,11 @@
     }).promise;
 
     let zoom = 1.0;
-    const MIN_ZOOM = 0.75;
+    const MIN_ZOOM = 1.0;
     const MAX_ZOOM = 3.5;
     let renderToken = 0;
+    let sharpenTimer = null;
 
-    // CRITICAL FOR ARABIC PDF: force dir="ltr" on the PDF viewport & canvases so
-    // HTML5 Canvas ctx.direction does NOT inherit dir="rtl" from <html dir="rtl">!
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;width:100%;height:100%;">
         <div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12.5px;font-weight:700;user-select:none;">
@@ -176,8 +175,8 @@
           </button>
           <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:32px;height:30px;border-radius:8px;font-size:16px;font-weight:800;cursor:pointer;">+</button>
         </div>
-        <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:12px 8px 36px;background:#1e293b;">
-          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:0 0;will-change:transform;min-width:100%;"></div>
+        <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:0;background:#1e293b;overscroll-behavior:contain;">
+          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
         </div>
       </div>
     `;
@@ -186,139 +185,265 @@
     const stage = bodyEl.querySelector("#mfv-stage");
     const infoEl = bodyEl.querySelector("#mfv-page-info");
 
-    async function drawAllPages(preserveAnchor) {
+    const baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, 860));
+    const basePageW = baseViewportW - 16;
+    const BASE_PAD_TOP = 12;
+    const BASE_GAP = 12;
+
+    // Pre-build persistent page slots once (never cleared -> zero flicker!)
+    const pageEntries = [];
+    const frag = document.createDocumentFragment();
+    for (let num = 1; num <= pdf.numPages; num++) {
+      const page = await pdf.getPage(num);
+      const vp1 = page.getViewport({ scale: 1 });
+      const fitScale1 = basePageW / vp1.width;
+      const baseW = vp1.width * fitScale1;
+      const baseH = vp1.height * fitScale1;
+
+      const canvas = document.createElement("canvas");
+      canvas.dir = "ltr";
+      canvas.style.display = "block";
+      canvas.style.background = "#fff";
+      canvas.style.borderRadius = "8px";
+      canvas.style.boxShadow = "0 6px 20px rgba(0,0,0,0.36)";
+      canvas.style.flexShrink = "0";
+      frag.appendChild(canvas);
+
+      pageEntries.push({
+        num,
+        page,
+        fitScale1,
+        baseW,
+        baseH,
+        canvas,
+        renderedZoom: 0
+      });
+    }
+    stage.appendChild(frag);
+
+    // Apply exact geometric scaling (every coordinate scales identically by z!)
+    function applyLayoutForZoom(z) {
+      stage.style.width = Math.round(baseViewportW * z) + "px";
+      stage.style.paddingTop = Math.round(BASE_PAD_TOP * z) + "px";
+      stage.style.paddingBottom = Math.round(36 * z) + "px";
+      stage.style.gap = Math.round(BASE_GAP * z) + "px";
+      for (const item of pageEntries) {
+        item.canvas.style.width = Math.round(item.baseW * z) + "px";
+        item.canvas.style.height = Math.round(item.baseH * z) + "px";
+      }
+    }
+
+    // Crisp offscreen swap render (zero blank white flash!)
+    async function sharpenPages(targetZoom) {
       const myToken = ++renderToken;
-      const oldW = stage.scrollWidth || 1;
-      const oldH = stage.scrollHeight || 1;
-      const relX = preserveAnchor ? (scroller.scrollLeft + scroller.clientWidth / 2) / oldW : 0.5;
-      const relY = preserveAnchor ? (scroller.scrollTop + scroller.clientHeight / 2) / oldH : 0;
+      const dpr = Math.min(window.devicePixelRatio || 1.5, 2.25);
+      // Prioritize pages currently near the viewport first
+      const vTop = scroller.scrollTop - 400;
+      const vBot = scroller.scrollTop + scroller.clientHeight + 400;
+      const ordered = [...pageEntries].sort((a, b) => {
+        const aTop = a.canvas.offsetTop;
+        const aBot = aTop + a.canvas.offsetHeight;
+        const bTop = b.canvas.offsetTop;
+        const bBot = bTop + b.canvas.offsetHeight;
+        const aVis = aBot >= vTop && aTop <= vBot ? 0 : 1;
+        const bVis = bBot >= vTop && bTop <= vBot ? 0 : 1;
+        return aVis - bVis || a.num - b.num;
+      });
 
-      const dpr = Math.min(window.devicePixelRatio || 1.5, 2.5);
-      const containerW = Math.max(280, Math.min(window.innerWidth - 18, 860));
-
-      const frag = document.createDocumentFragment();
-      const canvases = [];
-
-      for (let num = 1; num <= pdf.numPages; num++) {
+      for (const item of ordered) {
         if (myToken !== renderToken) return;
-        const page = await pdf.getPage(num);
-        const baseVp = page.getViewport({ scale: 1 });
-        const fitScale = (containerW / baseVp.width) * zoom;
-        const viewport = page.getViewport({ scale: fitScale });
+        if (Math.abs(item.renderedZoom - targetZoom) < 0.04) continue;
 
-        const canvas = document.createElement("canvas");
-        canvas.dir = "ltr";
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = Math.floor(viewport.width) + "px";
-        canvas.style.height = Math.floor(viewport.height) + "px";
-        canvas.style.background = "#fff";
-        canvas.style.borderRadius = "8px";
-        canvas.style.boxShadow = "0 6px 20px rgba(0,0,0,0.35)";
-        canvas.style.flexShrink = "0";
-        frag.appendChild(canvas);
-        canvases.push({ num, page, canvas, viewport });
-      }
+        const viewport = item.page.getViewport({ scale: item.fitScale1 * targetZoom });
+        const pixelW = Math.max(1, Math.floor(viewport.width * dpr));
+        const pixelH = Math.max(1, Math.floor(viewport.height * dpr));
 
-      if (myToken !== renderToken) return;
-      stage.style.transform = "";
-      stage.innerHTML = "";
-      stage.style.width = zoom > 1 ? Math.ceil(containerW * zoom + 16) + "px" : "100%";
-      stage.appendChild(frag);
+        // Render to an offscreen canvas first so existing page remains 100% visible
+        const off = document.createElement("canvas");
+        off.width = pixelW;
+        off.height = pixelH;
+        const offCtx = off.getContext("2d");
+        offCtx.direction = "ltr";
+        offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      if (preserveAnchor) {
-        const newW = stage.scrollWidth || 1;
-        const newH = stage.scrollHeight || 1;
-        scroller.scrollLeft = Math.max(0, relX * newW - scroller.clientWidth / 2);
-        scroller.scrollTop = Math.max(0, relY * newH - scroller.clientHeight / 2);
-      }
-
-      for (const item of canvases) {
+        await item.page.render({ canvasContext: offCtx, viewport }).promise;
         if (myToken !== renderToken) return;
-        infoEl.textContent = `صفحة ${item.num} / ${pdf.numPages}`;
-        const ctx = item.canvas.getContext("2d");
-        ctx.direction = "ltr";
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        await item.page.render({ canvasContext: ctx, viewport: item.viewport }).promise;
-      }
 
+        item.canvas.width = pixelW;
+        item.canvas.height = pixelH;
+        const liveCtx = item.canvas.getContext("2d");
+        liveCtx.drawImage(off, 0, 0);
+        item.renderedZoom = targetZoom;
+      }
       if (myToken === renderToken) {
         infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
       }
     }
 
-    // ===== Native 2-Finger Pinch-to-Zoom + Double-Tap Zoom =====
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1;
-    let pinchLiveScale = 1;
-    let pinching = false;
-    let lastTapTime = 0;
+    function scheduleSharpen(delayMs) {
+      if (sharpenTimer) clearTimeout(sharpenTimer);
+      sharpenTimer = setTimeout(() => sharpenPages(zoom), delayMs);
+    }
 
-    function touchDist(t1, t2) {
-      const dx = t1.clientX - t2.clientX;
-      const dy = t1.clientY - t2.clientY;
-      return Math.hypot(dx, dy);
+    // Zoom smoothly anchored at exact viewport point (vx, vy)
+    function commitZoomAtPoint(nextZoom, vx, vy, anchorContentX, anchorContentY) {
+      const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +nextZoom.toFixed(3)));
+      const ratio = clamped / zoom;
+      const cx = anchorContentX !== undefined ? anchorContentX : (scroller.scrollLeft + vx);
+      const cy = anchorContentY !== undefined ? anchorContentY : (scroller.scrollTop + vy);
+
+      zoom = clamped;
+      stage.style.transform = "";
+      applyLayoutForZoom(zoom);
+
+      scroller.scrollLeft = Math.max(0, Math.round(cx * ratio - vx));
+      scroller.scrollTop = Math.max(0, Math.round(cy * ratio - vy));
+      infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
+      scheduleSharpen(120);
+    }
+
+    // ===== Heavy, Pinpoint 2-Finger Pinch-to-Zoom + Safe Double-Tap =====
+    let pinching = false;
+    let pinchCommitted = false;
+    let startDist = 1;
+    let startZoom = 1;
+    let anchorX = 0;
+    let anchorY = 0;
+    let lastMidX = 0;
+    let lastMidY = 0;
+    let liveTargetZoom = 1;
+
+    // Strict stationary tap tracking (scrolling NEVER triggers double-tap!)
+    let tapStartX = 0;
+    let tapStartY = 0;
+    let tapStartTime = 0;
+    let tapMoved = false;
+    let multiTouchActive = false;
+    let prevTapTime = 0;
+    let prevTapX = 0;
+    let prevTapY = 0;
+
+    function getTouchMetrics(touches) {
+      const rect = scroller.getBoundingClientRect();
+      const t0 = touches[0];
+      const t1 = touches[1];
+      const dx = t1.clientX - t0.clientX;
+      const dy = t1.clientY - t0.clientY;
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        midX: (t0.clientX + t1.clientX) / 2 - rect.left,
+        midY: (t0.clientY + t1.clientY) / 2 - rect.top
+      };
     }
 
     scroller.addEventListener("touchstart", (e) => {
       if (e.touches.length === 2) {
+        multiTouchActive = true;
+        tapMoved = true;
+        prevTapTime = 0;
+        if (sharpenTimer) clearTimeout(sharpenTimer);
+
+        const m = getTouchMetrics(e.touches);
         pinching = true;
-        pinchStartDist = touchDist(e.touches[0], e.touches[1]) || 1;
-        pinchStartZoom = zoom;
-        pinchLiveScale = 1;
-      } else if (e.touches.length === 1) {
-        const now = Date.now();
-        if (now - lastTapTime < 280) {
-          e.preventDefault();
-          zoom = zoom > 1.25 ? 1.0 : 1.9;
-          drawAllPages(true);
-          lastTapTime = 0;
-        } else {
-          lastTapTime = now;
+        pinchCommitted = false;
+        startDist = m.dist;
+        startZoom = zoom;
+        liveTargetZoom = zoom;
+        lastMidX = m.midX;
+        lastMidY = m.midY;
+        anchorX = scroller.scrollLeft + m.midX;
+        anchorY = scroller.scrollTop + m.midY;
+      } else if (e.touches.length === 1 && !pinching) {
+        multiTouchActive = false;
+        tapMoved = false;
+        tapStartX = e.touches[0].clientX;
+        tapStartY = e.touches[0].clientY;
+        tapStartTime = Date.now();
+      } else if (e.touches.length > 2) {
+        multiTouchActive = true;
+        tapMoved = true;
+      }
+    }, { passive: true });
+
+    scroller.addEventListener("touchmove", (e) => {
+      if (pinching && e.touches.length === 2) {
+        e.preventDefault();
+        const m = getTouchMetrics(e.touches);
+        // 12px deadzone so accidental 2-finger rests never jitter zoom
+        if (!pinchCommitted && Math.abs(m.dist - startDist) < 12) return;
+        pinchCommitted = true;
+
+        const rawFactor = m.dist / startDist;
+        liveTargetZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, startZoom * rawFactor));
+        const scale = liveTargetZoom / startZoom;
+
+        lastMidX = m.midX;
+        lastMidY = m.midY;
+
+        // Exact focal-point pinning: the word under your 2 fingers never drifts!
+        const tx = lastMidX + scroller.scrollLeft - anchorX * scale;
+        const ty = lastMidY + scroller.scrollTop - anchorY * scale;
+        stage.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+        infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(liveTargetZoom * 100)}%)`;
+      } else if (e.touches.length === 1 && !tapMoved) {
+        const dx = e.touches[0].clientX - tapStartX;
+        const dy = e.touches[0].clientY - tapStartY;
+        if (Math.hypot(dx, dy) > 10) {
+          tapMoved = true;
         }
       }
     }, { passive: false });
 
-    scroller.addEventListener("touchmove", (e) => {
-      if (!pinching || e.touches.length !== 2) return;
-      e.preventDefault();
-      const curDist = touchDist(e.touches[0], e.touches[1]);
-      const rawFactor = curDist / pinchStartDist;
-      const targetZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinchStartZoom * rawFactor));
-      pinchLiveScale = targetZoom / pinchStartZoom;
-      stage.style.transform = `scale(${pinchLiveScale.toFixed(4)})`;
-      infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(targetZoom * 100)}%)`;
-    }, { passive: false });
-
-    const finishPinch = () => {
-      if (!pinching) return;
-      pinching = false;
-      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +(pinchStartZoom * pinchLiveScale).toFixed(2)));
-      stage.style.transform = "";
-      if (Math.abs(nextZoom - zoom) >= 0.05) {
-        zoom = nextZoom;
-        drawAllPages(true);
-      } else {
-        infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
+    function finishTouch(e) {
+      if (pinching && e.touches.length < 2) {
+        pinching = false;
+        if (pinchCommitted) {
+          pinchCommitted = false;
+          commitZoomAtPoint(liveTargetZoom, lastMidX, lastMidY, anchorX, anchorY);
+        } else {
+          stage.style.transform = "";
+        }
+        return;
       }
-    };
-    scroller.addEventListener("touchend", finishPinch);
-    scroller.addEventListener("touchcancel", finishPinch);
+
+      if (e.touches.length === 0 && !multiTouchActive && !tapMoved) {
+        const now = Date.now();
+        const dt = now - tapStartTime;
+        if (dt < 240) {
+          const distFromPrev = Math.hypot(tapStartX - prevTapX, tapStartY - prevTapY);
+          if (now - prevTapTime < 280 && distFromPrev < 32) {
+            prevTapTime = 0;
+            const rect = scroller.getBoundingClientRect();
+            const vx = tapStartX - rect.left;
+            const vy = tapStartY - rect.top;
+            const nextZ = zoom > 1.25 ? 1.0 : 2.0;
+            if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+            commitZoomAtPoint(nextZ, vx, vy);
+          } else {
+            prevTapTime = now;
+            prevTapX = tapStartX;
+            prevTapY = tapStartY;
+          }
+        }
+      }
+      if (e.touches.length === 0) multiTouchActive = false;
+    }
+
+    scroller.addEventListener("touchend", finishTouch, { passive: true });
+    scroller.addEventListener("touchcancel", finishTouch, { passive: true });
 
     bodyEl.querySelector("#mfv-zin").onclick = () => {
-      zoom = Math.min(MAX_ZOOM, +(zoom + 0.25).toFixed(2));
-      drawAllPages(true);
+      commitZoomAtPoint(zoom + 0.35, scroller.clientWidth / 2, scroller.clientHeight / 2);
     };
     bodyEl.querySelector("#mfv-zout").onclick = () => {
-      zoom = Math.max(MIN_ZOOM, +(zoom - 0.25).toFixed(2));
-      drawAllPages(true);
+      commitZoomAtPoint(zoom - 0.35, scroller.clientWidth / 2, scroller.clientHeight / 2);
     };
     bodyEl.querySelector("#mfv-zreset").onclick = () => {
-      zoom = 1.0;
-      drawAllPages(false);
+      commitZoomAtPoint(1.0, scroller.clientWidth / 2, scroller.clientHeight / 2);
     };
 
-    await drawAllPages(false);
+    applyLayoutForZoom(1.0);
+    await sharpenPages(1.0);
   }
 
   async function openInAppViewer(proxyUrl, title) {
@@ -328,7 +453,7 @@
     const safeTitle = String(title || "ملف المقرر").replace(/</g, "&lt;");
     const modal = document.createElement("div");
     modal.id = "muc-file-viewer-modal";
-    modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.96);display:flex;flex-direction:column;backdrop-filter:blur(4px);";
+    modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.96);display:flex;flex-direction:column;backdrop-filter:blur(4px);animation:mucViewerFade .18s ease-out;";
     modal.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,0.12);flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
