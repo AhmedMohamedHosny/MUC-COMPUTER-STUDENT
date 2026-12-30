@@ -1859,3 +1859,138 @@ body.dark .meta-pill.accent { color: #FDE047; }
   .mat-actions { width: 100%; justify-content: flex-end; }
   .course-hero-title { font-size: 18.5px; }
 }
+
+
+/* =========================================================
+   MUC_CSAI_POLISH_CSS_V81: Fix Cover SVG Clipping, Full-Width
+   Desktop Balance, Centered Attendance & Sleek Bottom Toast
+   ========================================================= */
+
+/* 1) إصلاح تداخل خلفية الـ SVG التي كانت تقص النص وتضخم الهيدر */
+.course-cover, .course-cover-lg {
+  position: relative !important;
+  overflow: hidden !important;
+}
+.course-cover > .course-cover-svg,
+.course-cover-lg > .course-cover-svg {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 0 !important;
+  opacity: 0.16 !important;
+  pointer-events: none !important;
+}
+.course-cover > :not(.course-cover-svg),
+.course-cover-lg > :not(.course-cover-svg) {
+  position: relative !important;
+  z-index: 1 !important;
+}
+.course-cover {
+  min-height: 112px !important;
+  height: auto !important;
+  padding: 14px 16px !important;
+  gap: 10px;
+}
+.course-cover-lg {
+  min-height: 138px !important;
+  padding: 20px 24px !important;
+  gap: 10px !important;
+}
+
+/* 2) توسيع العرض على شاشات اللاب لإلغاء الفراغ الزائد يميناً ويساراً */
+.topbar-inner {
+  max-width: 1440px !important;
+  padding: 0 24px !important;
+}
+.screen {
+  max-width: 1440px !important;
+}
+@media (min-width: 900px) {
+  .screen {
+    padding: 24px 32px 44px !important;
+  }
+  .course-workspace-grid {
+    grid-template-columns: 280px 1fr !important;
+  }
+}
+
+/* 3) توسيط شاشة تسجيل الحضور في منتصف الصفحة */
+.attendance-wrap {
+  margin: 0 auto !important;
+  width: 100% !important;
+  max-width: 580px !important;
+}
+
+/* 4) تمييز الإشعارات المقروءة وغير المقروءة */
+.nf-unread {
+  background: rgba(139, 26, 43, 0.035) !important;
+}
+.nf-unread .row-line-1 {
+  font-weight: 700 !important;
+}
+.nf-read {
+  opacity: 0.72;
+}
+.nf-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--primary);
+  flex-shrink: 0;
+}
+.nf-dot.read {
+  background: transparent;
+  border: 1.5px solid var(--border);
+}
+
+/* 5) رسالة Toast عصرية عائمة في الأسفل (لا تغطي الشريط العلوي أبداً) */
+.toast {
+  position: fixed !important;
+  top: auto !important;
+  bottom: 24px !important;
+  left: 50% !important;
+  transform: translate(-50%, 16px) !important;
+  width: fit-content !important;
+  max-width: min(92vw, 420px) !important;
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+  padding: 10px 18px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28) !important;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  z-index: 300 !important;
+}
+.toast.show {
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+.toast-ic {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #16A34A;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.toast.danger .toast-ic {
+  background: #DC2626;
+}
+@media (max-width: 899px) {
+  .toast {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}

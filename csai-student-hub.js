@@ -368,15 +368,22 @@ function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-function showToast(msg, type = "ok") {
+let toastHideTimer = null;
+function showToast(msg, type = "ok") { // MUC_CSAI_POLISH_V81
   const prev = document.getElementById("app-toast");
   if (prev) prev.remove();
+  if (toastHideTimer) clearTimeout(toastHideTimer);
   const el = document.createElement("div");
   el.id = "app-toast";
-  el.className = `toast ${type}`;
-  el.textContent = msg;
+  el.className = "toast " + type;
+  const dot = type === "danger" ? "!" : "✓";
+  el.innerHTML = '<span class="toast-ic">' + dot + '</span><span class="toast-msg">' + esc(msg) + '</span>';
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  requestAnimationFrame(() => el.classList.add("show"));
+  toastHideTimer = setTimeout(() => {
+    el.classList.remove("show");
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 220);
+  }, 2600);
 }
 
 function toggleDarkMode() {
@@ -1544,7 +1551,7 @@ function renderAttendance() {
             <p class="t-sub">${esc(subText)}</p>
           </div>
         </div>
-        <button id="att-next-2" type="button" class="btn btn-primary btn-full">${t("nextCode")}</button>
+        ${(attGeo.ok && attGeo.inside) ? `<button id="att-next-2" type="button" class="btn btn-primary btn-full">${t("nextCode")}</button>` : `<button id="att-next-2" type="button" class="btn btn-secondary btn-full">${lang === "en" ? "Continue (only if doctor disabled GPS)" : "المتابعة (فقط إذا أوقف الدكتور فحص الموقع)"}</button><p class="t-label" style="text-align:center;">${lang === "en" ? "If campus GPS check is active, the server will automatically reject outside requests." : "إذا كان فحص الموقع مفعّلاً من الدكتور، سيرفض السيرفر التسجيل تلقائياً."}</p>`}
       </div>
       <div class="notice-box">${t("geoTip")}</div>
       <button id="att-recheck-geo" type="button" class="btn btn-secondary btn-full">${t("recheckGeo")}</button>
@@ -2056,6 +2063,7 @@ function renderHistory() {
 
 function renderNotifications() {
   const items = getAllUpdates();
+  const unreadCount = items.filter((u) => !readNotifs.has(u.id)).length;
   const html = `
     <main class="screen">
       <header class="screen-head">
@@ -2063,31 +2071,39 @@ function renderNotifications() {
           <button id="nf-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
             <h1 class="t-screen">${t("notifications")}</h1>
-            <p class="t-sub">${items.length}</p>
+            <p class="t-sub">${unreadCount > 0 ? (lang === "en" ? unreadCount + " unread · " + items.length + " total" : unreadCount + " غير مقروء · " + items.length + " إجمالي") : (lang === "en" ? "All caught up" : "جميع الإشعارات مقروءة")}</p>
           </div>
         </div>
-        <button id="nf-read-all" type="button" class="btn-link">${t("markAllRead")}</button>
+        ${unreadCount > 0 ? `<button id="nf-read-all" type="button" class="btn-soft-action">${t("markAllRead")}</button>` : ""}
       </header>
       ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noUrgent")}</p></div>` : `
         <div class="list-card">
-          ${items.map((it, idx) => `
-            <button type="button" class="list-row nf-row" data-idx="${idx}">
-              <div class="row-main">
-                <span class="row-line-1">${esc(it.title)}</span>
-                <span class="row-line-2">${esc(it.sub)}</span>
-              </div>
-              <span class="status-chip ${it.status}">${esc(it.tag)}</span>
-            </button>`).join("")}
+          ${items.map((it, idx) => {
+            const isRead = readNotifs.has(it.id);
+            return `
+              <button type="button" class="list-row nf-row ${isRead ? "nf-read" : "nf-unread"}" data-idx="${idx}">
+                <span class="nf-dot ${isRead ? "read" : ""}" aria-hidden="true"></span>
+                <div class="row-main">
+                  <span class="row-line-1">${esc(it.title)}</span>
+                  <span class="row-line-2">${esc(it.sub)}</span>
+                </div>
+                <span class="status-chip ${it.status}">${esc(it.tag)}</span>
+              </button>`;
+          }).join("")}
         </div>`}
     </main>
   `;
-  const root = mountShell("home", html);
+  const root = mountShell("notifications", html);
   document.getElementById("nf-back").onclick = () => navigate("home");
-  document.getElementById("nf-read-all").onclick = () => {
-    items.forEach((x) => readNotifs.add(x.id));
-    localStorage.setItem("muc_read_notifs", JSON.stringify([...readNotifs]));
-    showToast(lang === "en" ? "Marked all as read" : "تم تعليم جميع الإشعارات كمقروءة");
-  };
+  const readAllBtn = document.getElementById("nf-read-all");
+  if (readAllBtn) {
+    readAllBtn.onclick = () => {
+      items.forEach((x) => readNotifs.add(x.id));
+      localStorage.setItem("muc_read_notifs", JSON.stringify([...readNotifs]));
+      renderNotifications();
+      showToast(lang === "en" ? "Marked all as read" : "تم تعليم جميع الإشعارات كمقروءة");
+    };
+  }
   root.querySelectorAll(".nf-row").forEach((b) => {
     b.onclick = () => {
       const it = items[Number(b.dataset.idx)];
@@ -2095,6 +2111,7 @@ function renderNotifications() {
       readNotifs.add(it.id);
       localStorage.setItem("muc_read_notifs", JSON.stringify([...readNotifs]));
       if (it.action) it.action();
+      else renderNotifications();
     };
   });
 }
