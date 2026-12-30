@@ -1,16 +1,10 @@
-// MUC CSAI Bilingual Enterprise Footer, Legal Modals & Developer Signature (v8.5)
+// MUC CSAI Bilingual Enterprise Footer, Legal Modals & Developer Signature (v8.6 - Zero-Freeze)
 (function () {
   function isEn() {
     const html = document.documentElement;
     if (html.dir && html.dir.toLowerCase() === "ltr") return true;
     if (html.lang && html.lang.toLowerCase().startsWith("en")) return true;
-    const btns = document.querySelectorAll("header button, .topbar button, nav button");
-    for (const b of btns) {
-      const t = (b.textContent || "").trim();
-      if (t === "عربي" || t === "AR") return true;
-      if (t === "EN") return false;
-    }
-    const ls = (localStorage.getItem("muc_lang") || localStorage.getItem("lang") || localStorage.getItem("csai_lang") || "").toLowerCase();
+    const ls = (localStorage.getItem("muc_lang") || "").toLowerCase();
     return ls.startsWith("en");
   }
 
@@ -155,7 +149,7 @@
 
   function renderFooterInto(el) {
     const lang = isEn() ? "en" : "ar";
-    if (!el || el.dataset.mucLang === lang) return;
+    if (!el || el.dataset.mucLang === lang || el.closest(".mnl-page") || el.closest("#muc-splash-screen")) return;
     el.dataset.mucEnhanced = "1";
     el.dataset.mucLang = lang;
     el.classList.add("muc-pro-footer");
@@ -188,38 +182,37 @@
     });
   }
 
+  let rafPending = false;
+  function scheduleEnhance() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      enhanceFooter();
+    });
+  }
+
   function enhanceFooter() {
     let found = false;
     document.querySelectorAll("footer, .app-footer, .footer-note, .site-footer, .muc-pro-footer").forEach((f) => {
+      if (f.closest(".mnl-page")) return;
       renderFooterInto(f);
       found = true;
     });
     if (!found) {
-      const nodes = document.querySelectorAll("div, p, span");
+      const nodes = document.querySelectorAll("#app p, #app div");
       for (const el of nodes) {
-        if (el.children.length === 0) {
+        if (el.children.length === 0 && !el.closest(".mnl-page")) {
           const txt = (el.textContent || "").trim();
           if (
             ((txt.includes("كلية الحاسبات والذكاء الاصطناعي") && txt.includes("جامعة مايو بالقاهرة")) ||
-              (txt.includes("Computers") && txt.includes("May University")) ||
-              txt.includes("May University in Cairo")) &&
-            txt.length < 110 &&
-            !el.closest("#muc-native-login") &&
-            !el.closest("#muc-splash-screen")
+              (txt.includes("Computers") && txt.includes("May University"))) &&
+            txt.length < 110
           ) {
             renderFooterInto(el);
-            found = true;
             break;
           }
         }
-      }
-    }
-    const openModal = document.getElementById("muc-legal-modal");
-    if (openModal && openModal.dataset.legalType) {
-      const curDir = isEn() ? "ltr" : "rtl";
-      const box = openModal.firstElementChild;
-      if (box && box.style.direction !== curDir) {
-        openLegalModal(openModal.dataset.legalType);
       }
     }
   }
@@ -228,23 +221,14 @@
   window.mucRefreshFooterLang = enhanceFooter;
 
   injectFontsAndStyle();
-  const bodyObs = new MutationObserver(() => enhanceFooter());
-  const htmlObs = new MutationObserver(() => enhanceFooter());
-
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    const t = (b.textContent || "").trim();
-    if (/^(EN|AR|عربي)$/i.test(t) || b.id.includes("lang") || b.className.includes("lang")) {
-      setTimeout(enhanceFooter, 50);
-      setTimeout(enhanceFooter, 220);
-    }
-  }, true);
+  const bodyObs = new MutationObserver(scheduleEnhance);
+  const htmlObs = new MutationObserver(scheduleEnhance);
 
   const init = () => {
     enhanceFooter();
-    bodyObs.observe(document.body, { childList: true, subtree: true });
-    htmlObs.observe(document.documentElement, { attributes: true, attributeFilter: ["lang", "dir", "class"] });
+    const appEl = document.getElementById("app") || document.body;
+    bodyObs.observe(appEl, { childList: true, subtree: true });
+    htmlObs.observe(document.documentElement, { attributes: true, attributeFilter: ["lang", "dir"] });
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

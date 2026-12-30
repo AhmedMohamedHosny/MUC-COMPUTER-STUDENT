@@ -795,56 +795,135 @@ function mountShell(activeNavKey, innerScreenHtml) {
 }
 
 // =========================================================
-// SCREEN: LOGIN
+// SCREEN: LOGIN (Native Mobile App UI v8.6)
 // =========================================================
 function renderLogin(errMsg = "") {
   const root = document.getElementById("app");
   root.className = "app-root";
+  const isEnLang = lang === "en";
+  const savedSid = localStorage.getItem("muc_csai_remember_sid") || "";
+
   root.innerHTML = `
-    <main class="login-shell">
-      <div class="screen-head" style="align-items:center;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <img src="./logo.png" alt="MUC" style="width:40px;height:40px;object-fit:contain;border-radius:10px;background:#FFFFFF;padding:2px;border:1px solid var(--border);" />
-          <div>
-            <h1 class="t-section">${t("portalTitle")}</h1>
-            <p class="t-label">${t("uniLine")}</p>
+    <div class="mnl-page" dir="${isEnLang ? "ltr" : "rtl"}">
+      <div class="muc-wave-pattern"></div>
+      <div class="mnl-shell">
+        <div class="mnl-hero">
+          <div class="muc-wave-pattern"></div>
+          <div class="mnl-top-controls">
+            <button id="lg-lang" type="button" class="mnl-pill-btn">
+              <span>${isEnLang ? "عربي" : "EN"}</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </button>
+            <button id="lg-theme" type="button" class="mnl-pill-btn mnl-pill-icon" aria-label="Theme">
+              ${darkMode ? IC.sun(18) : IC.moon(18)}
+            </button>
+          </div>
+
+          <div class="mnl-logo-glass">
+            <div class="mnl-logo-inner">
+              <img src="./logo.png" alt="MUC" />
+            </div>
+          </div>
+
+          <div class="mnl-uni-en">May University in Cairo</div>
+          <div class="mnl-uni-sub">${isEnLang ? "May University in Cairo · Faculty of Computers &amp; AI" : "جامعة مايو بالقاهرة · كلية الحاسبات والذكاء الاصطناعي"}</div>
+          <h1 class="mnl-portal-title">${isEnLang ? "Student Portal" : "بوابة الطالب"}</h1>
+          <p class="mnl-portal-sub">${isEnLang ? "Your courses, attendance, and grades, all in one place." : "مقرراتك، حضورك، درجاتك، في مكان واحد."}</p>
+        </div>
+
+        <div class="mnl-sheet">
+          <h2 class="mnl-sheet-h">${t("signIn")}</h2>
+          <p class="mnl-sheet-p">${isEnLang ? "Use your Student ID printed on your university card." : "استخدم رقم الطالب اللي على الكارنيه."}</p>
+
+          ${errMsg ? `<div class="notice-box danger" style="margin-bottom:14px;">${esc(errMsg)}</div>` : ""}
+
+          <div class="mnl-field">
+            <label for="sid-input" class="mnl-label">${isEnLang ? "Student ID" : "رقم الطالب"}</label>
+            <div class="mnl-input-box">
+              <span class="mnl-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <input id="sid-input" type="text" inputmode="numeric" dir="ltr" placeholder="25120905" value="${esc(savedSid)}" />
+              <span id="sid-ok-mark" class="mnl-check ${/^\d{5,12}$/.test(savedSid) ? "show" : ""}">✓</span>
+            </div>
+          </div>
+
+          <div class="mnl-field">
+            <label for="sid-pass" class="mnl-label">${isEnLang ? "Password" : "كلمة السر"}</label>
+            <div class="mnl-input-box">
+              <span class="mnl-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <input id="sid-pass" type="password" dir="ltr" placeholder="••••••••" autocomplete="current-password" />
+              <button id="sid-eye" type="button" class="mnl-eye-btn" aria-label="Toggle password">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="mnl-row-opts">
+            <label class="mnl-remember">
+              <input id="sid-remember" type="checkbox" checked />
+              <span>${isEnLang ? "Remember me on this device" : "تذكرني على الجهاز"}</span>
+            </label>
+            <button id="sid-forgot" type="button" class="mnl-forgot">${isEnLang ? "Forgot password?" : "نسيت كلمة السر؟"}</button>
+          </div>
+
+          <button id="sid-submit" type="button" class="mnl-submit">
+            <span>${t("signIn")}</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="${isEnLang ? "9 18 15 12 9 6" : "15 18 9 12 15 6"}"/></svg>
+          </button>
+
+          <div class="mnl-sheet-foot">
+            <div>${isEnLang ? "Faculty of Computers &amp; AI · May University in Cairo" : "كلية الحاسبات والذكاء الاصطناعي · جامعة مايو بالقاهرة"}</div>
+            <div class="mnl-sheet-legal">
+              <button id="lg-terms-btn" type="button">${isEnLang ? "Terms &amp; Conditions" : "الشروط والأحكام"}</button>
+              <span>•</span>
+              <button id="lg-priv-btn" type="button">${isEnLang ? "Privacy Policy" : "سياسة الخصوصية"}</button>
+            </div>
+            <div class="muc-dev-credit" style="margin-top:2px;">
+              <span>${isEnLang ? "Designed &amp; developed by" : "تم تصميم وتطوير الموقع بواسطة"}</span>
+              <span class="muc-dev-sig" style="font-size:23px;">Eng : Ahmed M Hosny</span>
+            </div>
           </div>
         </div>
-        <div class="head-actions">
-          <button id="lg-theme" type="button" class="icon-btn">${darkMode ? IC.sun(20) : IC.moon(20)}</button>
-          <button id="lg-lang" type="button" class="btn btn-secondary btn-sm">${lang === "ar" ? "English" : "العربية"}</button>
-        </div>
       </div>
-
-      <div class="card" style="gap:16px;">
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <h2 class="t-section">${t("signIn")}</h2>
-          <p class="t-sub">${t("signInSub")}</p>
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <label for="sid-input" class="t-label">${t("studentId")}</label>
-          <input id="sid-input" class="input" type="text" inputmode="numeric" dir="ltr" placeholder="25120905" />
-        </div>
-
-        ${errMsg ? `<div class="notice-box danger">${esc(errMsg)}</div>` : ""}
-
-        <button id="sid-submit" type="button" class="btn btn-primary btn-full">${t("signIn")}</button>
-        <p class="t-label">${t("deviceNote")}</p>
-      </div>
-
-      <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
-    </main>
+    </div>
   `;
 
   document.getElementById("lg-theme").onclick = toggleDarkMode;
-  document.getElementById("lg-lang").onclick = toggleLang;
+  document.getElementById("lg-lang").onclick = () => {
+    toggleLang();
+    if (typeof window.mucRefreshFooterLang === "function") setTimeout(window.mucRefreshFooterLang, 40);
+  };
+  document.getElementById("sid-forgot").onclick = () => window.mucOpenForgotModal && window.mucOpenForgotModal();
+  document.getElementById("lg-terms-btn").onclick = () => window.mucOpenLegalModal && window.mucOpenLegalModal("terms");
+  document.getElementById("lg-priv-btn").onclick = () => window.mucOpenLegalModal && window.mucOpenLegalModal("privacy");
 
   const inp = document.getElementById("sid-input");
+  const okMark = document.getElementById("sid-ok-mark");
+  const passInp = document.getElementById("sid-pass");
+  const eyeBtn = document.getElementById("sid-eye");
+  const remChk = document.getElementById("sid-remember");
   const btn = document.getElementById("sid-submit");
+
+  inp.oninput = () => {
+    const clean = (inp.value || "").replace(/\D/g, "");
+    if (/^\d{5,12}$/.test(clean)) okMark.classList.add("show");
+    else okMark.classList.remove("show");
+  };
+  eyeBtn.onclick = () => {
+    passInp.type = passInp.type === "password" ? "text" : "password";
+  };
+
   const go = async () => {
     const sid = (inp.value || "").replace(/\D/g, "").trim();
-    if (!/^\d{5,12}$/.test(sid)) return renderLogin(lang === "en" ? "Enter a valid numeric Student ID." : "أدخل رقماً جامعياً صحيحاً بالأرقام فقط.");
+    if (!/^\d{5,12}$/.test(sid)) {
+      return renderLogin(lang === "en" ? "Enter a valid numeric Student ID." : "أدخل رقماً جامعياً صحيحاً بالأرقام فقط.");
+    }
+    if (remChk && remChk.checked) localStorage.setItem("muc_csai_remember_sid", sid);
+    else localStorage.removeItem("muc_csai_remember_sid");
+
     btn.disabled = true;
     btn.textContent = t("verifying");
     try {
@@ -857,6 +936,7 @@ function renderLogin(errMsg = "") {
   };
   btn.onclick = go;
   inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
+  passInp.onkeydown = (e) => { if (e.key === "Enter") go(); };
   setTimeout(() => inp.focus(), 60);
 }
 
