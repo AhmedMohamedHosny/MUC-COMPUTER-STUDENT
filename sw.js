@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = "muc-csai-student-v8.2";
+﻿const CACHE_NAME = "muc-csai-student-v8.3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +17,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== "muc-csai-offline-files-v1").map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -33,3 +33,20 @@ self.addEventListener("fetch", (e) => {
   );
 });
 
+
+
+// MUC Offline Files Handler (/files/*)
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method === "GET" && url.pathname.startsWith("/files/")) {
+    event.respondWith(
+      caches.open("muc-csai-offline-files-v1").then(async (cache) => {
+        const cached = await cache.match(url.pathname);
+        if (cached) return cached;
+        const net = await fetch(event.request);
+        if (net && net.ok) cache.put(url.pathname, net.clone());
+        return net;
+      })
+    );
+  }
+});
