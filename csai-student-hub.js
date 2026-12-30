@@ -20,6 +20,9 @@ let courseTab = "overview";
 let courseSearch = "";
 let courseFilter = "all"; // all | low | live | quiz
 let courseLayout = "grid"; // grid | list
+let courseSort = "name"; // name | code | files
+let courseDrawerOpen = false;
+let collapsedSections = new Set(); // MUC_CSAI_PORTAL_V7
 let selectedDay = new Date().getDay(); // 0..6 or -1
 let historyCourseId = "";
 let quizFilter = "all"; // all | active | upcoming | done
@@ -51,7 +54,7 @@ const T = {
   ar: {
     portalTitle: "بوابة الطالب",
     uniLine: "جامعة مايو بالقاهرة · كلية الحاسبات والذكاء الاصطناعي",
-    engFooter: "كلية الهندسة · جامعة مايو بالقاهرة",
+    engFooter: "كلية الحاسبات والذكاء الاصطناعي · جامعة مايو بالقاهرة",
     signIn: "تسجيل الدخول",
     signInSub: "أدخل الرقم الجامعي المدون على بطاقة الطالب.",
     studentId: "الرقم الجامعي",
@@ -155,7 +158,7 @@ const T = {
   en: {
     portalTitle: "Student Portal",
     uniLine: "May University in Cairo · Faculty of Computers & AI",
-    engFooter: "Faculty of Engineering · May University in Cairo",
+    engFooter: "Faculty of Computers & AI · May University in Cairo",
     signIn: "Sign in",
     signInSub: "Enter the Student ID printed on your university card.",
     studentId: "Student ID",
@@ -272,12 +275,12 @@ function applyDocPrefs() {
 // FLAT MATTE LMS COURSE COLORS (Zero gradients, crisp 1px line art)
 // =========================================================
 const LMS_COVERS = [
-  { color: "#8B1A2B", pat: "arcs" },
-  { color: "#1D4E89", pat: "grid" },
-  { color: "#0F6D66", pat: "rings" },
-  { color: "#4E3A85", pat: "dots" },
-  { color: "#8F4A18", pat: "arcs" },
-  { color: "#334155", pat: "grid" }
+  { color: "linear-gradient(135deg, #7A0C16 0%, #A61B2B 100%)", solid: "#7A0C16", pat: "arcs" },
+  { color: "linear-gradient(135deg, #0F3D6E 0%, #1D6FA5 100%)", solid: "#0F3D6E", pat: "grid" },
+  { color: "linear-gradient(135deg, #0D5C54 0%, #158A7E 100%)", solid: "#0D5C54", pat: "rings" },
+  { color: "linear-gradient(135deg, #3E2A78 0%, #6347B8 100%)", solid: "#3E2A78", pat: "dots" },
+  { color: "linear-gradient(135deg, #8A4B08 0%, #C5821A 100%)", solid: "#8A4B08", pat: "arcs" },
+  { color: "linear-gradient(135deg, #1E293B 0%, #3B4F6B 100%)", solid: "#1E293B", pat: "grid" }
 ];
 
 function getCourseCover(seed) {
@@ -617,79 +620,169 @@ function startAttendanceFlow(course = null, prefill = {}) {
 // =========================================================
 // SHELL WRAPPER (Desktop Sidebar + Main + Mobile Bottom Nav)
 // =========================================================
+// =========================================================
+// مساعدات الملفات (تحميل مباشر من Google Drive + معاينة + يوتيوب)
+// =========================================================
+function extractGDriveId(url) {
+  const s = String(url || "").trim();
+  const m1 = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (m1) return m1[1];
+  const m2 = s.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i);
+  if (m2) return m2[1];
+  return "";
+}
+
+function isYouTubeUrl(url) {
+  return /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/embed)/i.test(String(url || ""));
+}
+
+function resolveMaterialLinks(m) {
+  const raw = String(m.fileUrl || "").trim();
+  const gdId = extractGDriveId(raw);
+  if (gdId) {
+    return {
+      downloadUrl: "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(gdId),
+      previewUrl: "https://drive.google.com/file/d/" + encodeURIComponent(gdId) + "/view",
+      isDrive: true,
+      isVideo: false
+    };
+  }
+  const yt = isYouTubeUrl(raw) || String(m.fileType || "").toLowerCase() === "video";
+  return {
+    downloadUrl: raw,
+    previewUrl: raw,
+    isDrive: false,
+    isVideo: yt
+  };
+}
+
+function getFileBadgeInfo(m) {
+  const title = String(m.title || "").toLowerCase();
+  const url = String(m.fileUrl || "").toLowerCase();
+  const ft = String(m.fileType || "").toLowerCase();
+  if (isYouTubeUrl(url) || ft === "video" || /\.(mp4|mov|webm)(\?|$)/i.test(url)) {
+    return { label: "VIDEO", cls: "badge-video" };
+  }
+  if (ft === "slides" || /\.(pptx?|key)(\?|$)/i.test(url) || /pptx?|slides|lec/i.test(title)) {
+    return { label: "PPTX", cls: "badge-ppt" };
+  }
+  if (ft === "docx" || /\.docx?(\?|$)/i.test(url)) {
+    return { label: "DOCX", cls: "badge-doc" };
+  }
+  if (ft === "zip" || /\.(zip|rar|7z)(\?|$)/i.test(url)) {
+    return { label: "ZIP", cls: "badge-zip" };
+  }
+  if (ft === "image" || /\.(png|jpe?g|webp)(\?|$)/i.test(url)) {
+    return { label: "IMG", cls: "badge-img" };
+  }
+  if (ft === "pdf" || /\.pdf(\?|$)/i.test(url) || extractGDriveId(url)) {
+    return { label: "PDF", cls: "badge-pdf" };
+  }
+  return { label: "FILE", cls: "badge-link" };
+}
+
+function getStudentInitials(name) {
+  const parts = String(name || "ST").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return String(name || "ST").slice(0, 2).toUpperCase();
+}
+
 function mountShell(activeNavKey, innerScreenHtml) {
   const root = document.getElementById("app");
-  root.className = "app-root has-nav";
+  root.className = "app-root has-topnav";
 
-  const sidebarItems = [
-    { key: "home", label: t("home"), ic: IC.home(20) },
-    { key: "courses", label: t("courses"), ic: IC.book(20) },
-    { key: "attend", label: t("attend"), ic: IC.scan(20) },
-    { key: "schedule", label: t("schedule"), ic: IC.calendar(20) },
-    { key: "quizzes", label: t("quizzes"), ic: IC.clipboard(20) },
-    { key: "grades", label: t("grades"), ic: IC.chart(20) },
-    { key: "profile", label: t("profile"), ic: IC.user(20) }
+  const updates = getAllUpdates();
+  const unreadCount = updates.filter((u) => !readNotifs.has(u.id)).length;
+  const liveCourse = (hubData.courses || []).find((c) => c.attendance && c.attendance.activeSession);
+  const initials = getStudentInitials(hubData.student.name);
+
+  const topNavItems = [
+    { key: "home", label: lang === "en" ? "Home" : "الرئيسية", ic: IC.home(18) },
+    { key: "courses", label: lang === "en" ? "My Courses" : "مقرراتي", ic: IC.book(18) },
+    { key: "attend", label: lang === "en" ? "Attendance" : "تسجيل الحضور", ic: IC.scan(18), live: Boolean(liveCourse) },
+    { key: "schedule", label: lang === "en" ? "Schedule" : "الجدول", ic: IC.calendar(18) },
+    { key: "quizzes", label: lang === "en" ? "Quizzes" : "الاختبارات", ic: IC.clipboard(18) },
+    { key: "grades", label: lang === "en" ? "Grades" : "الدرجات", ic: IC.chart(18) }
   ];
 
   const bottomTabs = [
-    { key: "home", label: t("home"), ic: IC.home(24) },
-    { key: "courses", label: t("courses"), ic: IC.book(24) },
-    { key: "attend", label: t("attend"), ic: IC.scan(24) },
-    { key: "schedule", label: t("schedule"), ic: IC.calendar(24) },
-    { key: "profile", label: t("profile"), ic: IC.user(24) }
+    { key: "home", label: t("home"), ic: IC.home(22) },
+    { key: "courses", label: lang === "en" ? "Courses" : "مقرراتي", ic: IC.book(22) },
+    { key: "attend", label: t("attend"), ic: IC.scan(22), live: Boolean(liveCourse) },
+    { key: "schedule", label: t("schedule"), ic: IC.calendar(22) },
+    { key: "profile", label: t("profile"), ic: IC.user(22) }
   ];
 
   root.innerHTML = `
-    <aside class="desktop-sidebar">
-      <div class="sb-brand">
-        <img src="./logo.png" alt="MUC" />
-        <div style="min-width:0;">
-          <div class="t-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t("portalTitle")}</div>
-          <div class="t-label" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(hubData.student.id)}</div>
+    <header class="portal-topbar">
+      <div class="topbar-inner">
+        <button type="button" class="topbar-brand" data-nav="home">
+          <img src="./logo.png" alt="MUC" />
+          <div class="topbar-brand-txt">
+            <span class="tb-title">${lang === "en" ? "May University" : "جامعة مايو بالقاهرة"}</span>
+            <span class="tb-sub">${lang === "en" ? "Computers & AI" : "كلية الحاسبات والذكاء الاصطناعي"}</span>
+          </div>
+        </button>
+
+        <nav class="topbar-nav" aria-label="Main navigation">
+          ${topNavItems.map((it) => `
+            <button type="button" class="topnav-btn ${activeNavKey === it.key ? "active" : ""}" data-nav="${it.key}">
+              ${it.ic}
+              <span>${it.label}</span>
+              ${it.live ? '<span class="live-pulse-dot" aria-hidden="true"></span>' : ""}
+            </button>`).join("")}
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="tb-notifs-btn" class="tb-icon-btn ${activeNavKey === "notifications" ? "active" : ""}" aria-label="${t("notifications")}" title="${t("notifications")}">
+            ${IC.bell(19)}
+            ${unreadCount > 0 ? `<span class="tb-badge">${unreadCount > 9 ? "9+" : unreadCount}</span>` : ""}
+          </button>
+          <button type="button" id="tb-theme-btn" class="tb-icon-btn" aria-label="${t("darkMode")}" title="${t("darkMode")}">
+            ${darkMode ? IC.sun(19) : IC.moon(19)}
+          </button>
+          <button type="button" id="tb-lang-btn" class="tb-lang-btn" title="${t("language")}">
+            ${lang === "ar" ? "EN" : "عربي"}
+          </button>
+          <button type="button" class="tb-avatar-btn ${activeNavKey === "profile" ? "active" : ""}" data-nav="profile" title="${esc(hubData.student.name)}">
+            <span class="tb-avatar-circle">${esc(initials)}</span>
+            <span class="tb-avatar-name">${esc(hubData.student.name.split(/\s+/)[0])}</span>
+          </button>
         </div>
       </div>
-
-      <nav class="sb-nav">
-        ${sidebarItems.map((it) => `
-          <button type="button" class="sb-link ${activeNavKey === it.key ? "active" : ""}" data-nav="${it.key}">
-            ${it.ic}<span>${it.label}</span>
-          </button>`).join("")}
-      </nav>
-
-      <div class="sb-footer">
-        <div class="sb-controls">
-          <button type="button" id="sb-theme-btn" class="btn btn-secondary btn-sm">
-            ${darkMode ? IC.sun(20) : IC.moon(20)}
-          </button>
-          <button type="button" id="sb-lang-btn" class="btn btn-secondary btn-sm">
-            ${lang === "ar" ? "English" : "العربية"}
-          </button>
-        </div>
-        <p class="t-label" style="text-align:center;">${t("engFooter")}</p>
-      </div>
-    </aside>
+    </header>
 
     <div class="main-area">
       ${innerScreenHtml}
+      <footer class="portal-footer">
+        <span>${t("engFooter")}</span>
+      </footer>
     </div>
 
-    <nav class="bottom-nav">
+    <nav class="bottom-nav" aria-label="Mobile navigation">
       ${bottomTabs.map((tb) => `
         <button type="button" class="bnav-tab ${activeNavKey === tb.key ? "active" : ""}" data-nav="${tb.key}">
-          ${tb.ic}<span>${tb.label}</span>
+          <span class="bnav-icon-wrap">
+            ${tb.ic}
+            ${tb.live ? '<span class="live-pulse-dot" aria-hidden="true"></span>' : ""}
+          </span>
+          <span>${tb.label}</span>
         </button>`).join("")}
     </nav>
   `;
 
   root.querySelectorAll("[data-nav]").forEach((b) => {
     b.onclick = () => {
+      courseDrawerOpen = false;
       if (b.dataset.nav === "attend") startAttendanceFlow(null);
       else navigate(b.dataset.nav);
     };
   });
-  const thBtn = document.getElementById("sb-theme-btn");
+  const nBtn = document.getElementById("tb-notifs-btn");
+  if (nBtn) nBtn.onclick = () => navigate("notifications");
+  const thBtn = document.getElementById("tb-theme-btn");
   if (thBtn) thBtn.onclick = toggleDarkMode;
-  const lgBtn = document.getElementById("sb-lang-btn");
+  const lgBtn = document.getElementById("tb-lang-btn");
   if (lgBtn) lgBtn.onclick = toggleLang;
   return root;
 }
@@ -763,240 +856,260 @@ function renderLogin(errMsg = "") {
 // =========================================================
 // SCREEN 1: HOME
 // =========================================================
-function renderHome() {
-  const { student, courses } = hubData;
-  const stats = getStats();
-  const actions = getActionItems();
-  const updates = getAllUpdates();
-  const unread = updates.some((u) => !readNotifs.has(u.id));
-
-  const liveCourse = courses.find((c) => c.attendance && c.attendance.activeSession);
-  const todayCourses = courses.filter((c) => parseDayTokens(c).includes(new Date().getDay()));
-  const priorityCourse = liveCourse || todayCourses[0] || courses[0] || null;
-  const isLive = Boolean(liveCourse);
-
-  const html = `
-    <main class="screen">
-      <header class="screen-head">
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">${t("hello")} ${esc(student.name.split(/\s+/)[0])}</h1>
-          <p class="t-sub">${formatFullDate()}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""}</p>
-        </div>
-        <button id="btn-notifs" type="button" class="icon-btn" aria-label="${t("notifications")}">
-          ${IC.bell(20)}
-          ${unread ? `<span class="dot-indicator"></span>` : ""}
-        </button>
-      </header>
-
-      <div class="home-layout">
-        <div style="display:flex;flex-direction:column;gap:24px;">
-          <!-- Priority Card -->
-          <section class="card">
-            <div class="section-head">
-              <span class="t-label">${isLive ? t("liveSession") : t("currentCourse")}</span>
-              ${priorityCourse ? `<span class="status-chip ${isLive ? "ok" : ""}">${esc(priorityCourse.courseCode)}</span>` : ""}
-            </div>
-            ${priorityCourse ? `
-              <div style="display:flex;flex-direction:column;gap:4px;">
-                <h2 class="t-section">${esc(priorityCourse.courseName)}</h2>
-                <p class="t-sub">${esc(priorityCourse.doctorName)} · ${t("attend")} ${priorityCourse.attendance.percentage}%</p>
-              </div>` : `<p class="t-sub">${t("noCourses")}</p>`}
-            <button id="home-primary-cta" type="button" class="btn btn-primary btn-full">${t("recordAttendance")}</button>
-          </section>
-
-          <!-- Needs Attention (max 3 rows, 2 lines each) -->
-          <section class="section-block">
-            <div class="section-head">
-              <h2 class="t-section">${t("needsAttention")}</h2>
-              <button id="home-see-all" type="button" class="btn-link">${t("seeAll")}</button>
-            </div>
-            ${actions.length === 0 ? `<div class="card"><p class="t-sub">${t("noUrgent")}</p></div>` : `
-              <div class="list-card">
-                ${actions.slice(0, 3).map((item, idx) => `
-                  <button type="button" class="list-row home-act" data-idx="${idx}">
-                    <div class="row-main">
-                      <span class="row-line-1">${esc(item.title)}</span>
-                      <span class="row-line-2">${esc(item.sub)}</span>
-                    </div>
-                    <span class="status-chip ${item.status}">${esc(item.tag)}</span>
-                  </button>`).join("")}
-              </div>`}
-          </section>
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:24px;">
-          <section class="section-block">
-            <h2 class="t-section">${t("academicSummary")}</h2>
-            <div class="metrics-bar">
-              <div class="metric-cell">
-                <span class="metric-val">${stats.overallPct}%</span>
-                <span class="metric-lbl">${t("overallAtt")}</span>
-              </div>
-              <div class="metric-cell">
-                <span class="metric-val">${stats.coursesCount}</span>
-                <span class="metric-lbl">${t("enrolled")}</span>
-              </div>
-              <div class="metric-cell">
-                <span class="metric-val">${stats.openQz}</span>
-                <span class="metric-lbl">${t("openQuizzes")}</span>
-              </div>
-            </div>
-
-            <div class="list-card">
-              <button type="button" class="list-row" id="go-quizzes">
-                <div class="row-main">
-                  <span class="row-line-1">${t("onlineQuizzes")}</span>
-                  <span class="row-line-2">${t("active")} ${stats.openQz} · ${t("done")} ${stats.doneQz}</span>
-                </div>
-                ${IC.chevNext(20)}
-              </button>
-              <button type="button" class="list-row" id="go-grades">
-                <div class="row-main">
-                  <span class="row-line-1">${t("gradesReport")}</span>
-                  <span class="row-line-2">${t("gradesSub")}</span>
-                </div>
-                ${IC.chevNext(20)}
-              </button>
-              <button type="button" class="list-row" id="go-history">
-                <div class="row-main">
-                  <span class="row-line-1">${t("history")}</span>
-                  <span class="row-line-2">${t("historySub")}</span>
-                </div>
-                ${IC.chevNext(20)}
-              </button>
-            </div>
-          </section>
-        </div>
-      </div>
-    </main>
-  `;
-
-  const root = mountShell("home", html);
-  document.getElementById("btn-notifs").onclick = () => navigate("notifications");
-  document.getElementById("home-primary-cta").onclick = () => startAttendanceFlow(liveCourse || priorityCourse);
-  document.getElementById("home-see-all").onclick = () => navigate("notifications");
-  document.getElementById("go-quizzes").onclick = () => navigate("quizzes");
-  document.getElementById("go-grades").onclick = () => navigate("grades");
-  document.getElementById("go-history").onclick = () => navigate("history");
-  root.querySelectorAll(".home-act").forEach((b) => {
-    b.onclick = () => { const it = actions[Number(b.dataset.idx)]; if (it && it.action) it.action(); };
-  });
-}
-
 // =========================================================
-// SCREEN 2: COURSES (Matte LMS Color Covers + Grid/List + Desktop Multi-Col)
+// SHARED COURSES BROWSER (Card/List + Search + Filter + Sort)
 // =========================================================
-function renderCourses() {
-  const all = (hubData && hubData.courses) || [];
+function renderCourseOverviewBlock(allCourses) {
   const q = courseSearch.trim().toLowerCase();
-
-  const filtered = all.filter((c) => {
-    if (courseFilter === "low" && !(c.attendance.totalSessions > 0 && c.attendance.percentage < 75)) return false;
+  let filtered = allCourses.filter((c) => {
     if (courseFilter === "live" && !(c.attendance && c.attendance.activeSession)) return false;
     if (courseFilter === "quiz" && !(c.quizzes || []).some((qz) => qz.status === "active")) return false;
+    if (courseFilter === "files" && !(c.materials && c.materials.length > 0)) return false;
     if (q && !(String(c.courseName).toLowerCase().includes(q) || String(c.courseCode).toLowerCase().includes(q) || String(c.doctorName).toLowerCase().includes(q))) return false;
     return true;
   });
 
-  const html = `
-    <main class="screen">
-      <header class="screen-head">
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <h1 class="t-screen">${t("courses")}</h1>
-          <p class="t-sub">${all.length} ${t("courses")}</p>
-        </div>
-        <div class="head-actions">
-          <button id="c-view-grid" type="button" class="icon-btn ${courseLayout === "grid" ? "active" : ""}" aria-label="Grid">${IC.grid(20)}</button>
-          <button id="c-view-list" type="button" class="icon-btn ${courseLayout === "list" ? "active" : ""}" aria-label="List">${IC.list(20)}</button>
-          <button id="c-refresh" type="button" class="icon-btn" aria-label="Refresh">${IC.refresh(20)}</button>
-        </div>
-      </header>
+  filtered = [...filtered].sort((a, b) => {
+    if (courseSort === "code") return String(a.courseCode || "").localeCompare(String(b.courseCode || ""));
+    if (courseSort === "files") return (b.materials?.length || 0) - (a.materials?.length || 0);
+    return String(a.courseName || "").localeCompare(String(b.courseName || ""), lang === "ar" ? "ar" : "en");
+  });
 
-      <div class="toolbar-flex">
-        <div class="search-wrap" style="min-width:240px;">
-          ${IC.search(20)}
-          <input id="c-search" class="input" type="text" value="${esc(courseSearch)}" placeholder="${t("searchCourses")}" />
-        </div>
-        <div class="chips-row">
-          <button type="button" class="chip ${courseFilter === "all" ? "active" : ""}" data-cf="all">${t("all")}</button>
-          <button type="button" class="chip ${courseFilter === "low" ? "active" : ""}" data-cf="low">${t("lowAtt")}</button>
-          <button type="button" class="chip ${courseFilter === "live" ? "active" : ""}" data-cf="live">${t("liveNow")}</button>
-          <button type="button" class="chip ${courseFilter === "quiz" ? "active" : ""}" data-cf="quiz">${t("hasQuiz")}</button>
-        </div>
-      </div>
-
-      ${filtered.length === 0 ? `<div class="card"><p class="t-sub">${t("noMatchingCourses")}</p></div>` :
-        courseLayout === "grid" ? `
-        <section class="courses-grid">
+  const gridOrListHtml = filtered.length === 0
+    ? `<div class="card empty-card"><p class="t-sub">${t("noMatchingCourses")}</p></div>`
+    : courseLayout === "grid"
+      ? `<div class="courses-grid">
           ${filtered.map((c) => {
             const cov = getCourseCover(c.id + c.courseCode);
-            const pct = c.attendance.percentage;
-            const low = c.attendance.totalSessions > 0 && pct < 75;
+            const activeQzCount = (c.quizzes || []).filter((qz) => qz.status === "active").length;
+            const filesCount = (c.materials || []).length;
+            const isLive = Boolean(c.attendance && c.attendance.activeSession);
             return `
-              <article class="course-card open-course-card" data-cid="${esc(c.id)}">
+              <article class="course-card open-course-card" data-cid="${esc(c.id)}" tabindex="0" role="button">
                 <div class="course-cover" style="background:${cov.color};">
                   ${coverPatternSvg(cov.pat)}
                   <div class="section-head">
                     <span class="cover-code">${esc(c.courseCode)}</span>
-                    ${c.attendance.activeSession ? `<span class="cover-code">${t("liveNow")}</span>` : ""}
+                    ${isLive ? `<span class="cover-live-pill"><span class="live-pulse-dot"></span>${t("liveNow")}</span>` : ""}
                   </div>
-                  <span style="font-size:12px;color:#FFFFFF;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.doctorName)}</span>
+                  <span class="cover-doc">${esc(c.doctorName)}</span>
                 </div>
                 <div class="course-body">
-                  <div style="display:flex;flex-direction:column;gap:4px;">
-                    <h2 class="t-title">${esc(c.courseName)}</h2>
-                    <p class="t-sub">${esc(getCourseDayLabel(c))}</p>
+                  <div class="course-title-wrap">
+                    <h3 class="course-card-title">${esc(c.courseName)}</h3>
+                    <p class="course-card-sub">${esc(getCourseDayLabel(c))}</p>
                   </div>
-                  <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
-                    <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${pct}%;"></div></div>
-                    <div class="kv-row">
-                      <span class="t-label">${c.materials.length} ${lang === "en" ? "files" : "ملف"} · ${c.quizzes.length} ${t("quizzes")}</span>
-                      <span class="status-chip ${low ? "danger" : "ok"}">${pct}%</span>
-                    </div>
+                  <div class="course-card-meta">
+                    <span class="meta-pill">${IC.book(14)} ${filesCount} ${lang === "en" ? "files" : "ملف"}</span>
+                    <span class="meta-pill ${activeQzCount > 0 ? "accent" : ""}">${IC.clipboard(14)} ${(c.quizzes || []).length} ${t("quizzes")}</span>
+                    <span class="meta-open-arrow">${IC.chevNext(16)}</span>
                   </div>
                 </div>
               </article>`;
           }).join("")}
-        </section>` : `
-        <section class="courses-list">
+        </div>`
+      : `<div class="courses-list">
           ${filtered.map((c) => {
             const cov = getCourseCover(c.id + c.courseCode);
-            const pct = c.attendance.percentage;
-            const low = c.attendance.totalSessions > 0 && pct < 75;
+            const filesCount = (c.materials || []).length;
+            const isLive = Boolean(c.attendance && c.attendance.activeSession);
             return `
-              <div class="course-list-item open-course-card" data-cid="${esc(c.id)}">
+              <div class="course-list-item open-course-card" data-cid="${esc(c.id)}" tabindex="0" role="button">
                 <div class="course-list-badge" style="background:${cov.color};">
                   ${coverPatternSvg(cov.pat)}
                   <span style="position:relative;z-index:1;">${esc(c.courseCode)}</span>
                 </div>
                 <div class="row-main">
-                  <span class="t-title">${esc(c.courseName)}</span>
-                  <span class="t-sub">${esc(c.doctorName)} · ${esc(getCourseDayLabel(c))}</span>
+                  <span class="course-card-title">${esc(c.courseName)}</span>
+                  <span class="course-card-sub">${esc(c.doctorName)} · ${esc(getCourseDayLabel(c))}</span>
                 </div>
-                <span class="status-chip ${low ? "danger" : "ok"}">${pct}%</span>
+                <div class="course-list-right">
+                  ${isLive ? `<span class="status-chip ok">${t("liveNow")}</span>` : ""}
+                  <span class="meta-pill">${filesCount} ${lang === "en" ? "files" : "ملف"}</span>
+                  ${IC.chevNext(18)}
+                </div>
               </div>`;
           }).join("")}
-        </section>`}
+        </div>`;
+
+  return `
+    <section class="overview-panel">
+      <div class="overview-head">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 class="overview-title">${lang === "en" ? "Course Overview" : "مقرراتي الدراسية"}</h2>
+          <span class="count-pill">${allCourses.length}</span>
+        </div>
+        <button id="c-refresh" type="button" class="btn-soft-action" title="${lang === "en" ? "Refresh" : "تحديث"}">
+          ${IC.refresh(16)}
+          <span>${lang === "en" ? "Refresh" : "تحديث"}</span>
+        </button>
+      </div>
+
+      <div class="overview-controls">
+        <div class="search-wrap" style="min-width:210px;flex:1.4;">
+          ${IC.search(18)}
+          <input id="c-search" class="input" type="text" value="${esc(courseSearch)}" placeholder="${t("searchCourses")}" />
+        </div>
+
+        <div class="overview-selects">
+          <select id="c-filter-sel" class="ctrl-select" aria-label="Filter">
+            <option value="all" ${courseFilter === "all" ? "selected" : ""}>${lang === "en" ? "All Courses" : "كل المقررات"}</option>
+            <option value="files" ${courseFilter === "files" ? "selected" : ""}>${lang === "en" ? "With Materials" : "بها محاضرات وملفات"}</option>
+            <option value="quiz" ${courseFilter === "quiz" ? "selected" : ""}>${lang === "en" ? "Active Quiz" : "بها اختبار متاح"}</option>
+            <option value="live" ${courseFilter === "live" ? "selected" : ""}>${lang === "en" ? "Live Lecture" : "محاضرة مفتوحة الآن"}</option>
+          </select>
+
+          <select id="c-sort-sel" class="ctrl-select" aria-label="Sort">
+            <option value="name" ${courseSort === "name" ? "selected" : ""}>${lang === "en" ? "Sort by Name" : "ترتيب حسب الاسم"}</option>
+            <option value="code" ${courseSort === "code" ? "selected" : ""}>${lang === "en" ? "Sort by Code" : "ترتيب حسب الكود"}</option>
+            <option value="files" ${courseSort === "files" ? "selected" : ""}>${lang === "en" ? "Most Content" : "الأكثر ملفات"}</option>
+          </select>
+
+          <div class="view-toggle-group">
+            <button id="c-view-grid" type="button" class="vt-btn ${courseLayout === "grid" ? "active" : ""}" aria-label="Card view" title="${lang === "en" ? "Cards" : "كروت"}">${IC.grid(17)}</button>
+            <button id="c-view-list" type="button" class="vt-btn ${courseLayout === "list" ? "active" : ""}" aria-label="List view" title="${lang === "en" ? "List" : "قائمة"}">${IC.list(17)}</button>
+          </div>
+        </div>
+      </div>
+
+      ${gridOrListHtml}
+    </section>
+  `;
+}
+
+function bindCourseOverviewControls(root, rerenderFn) {
+  const gBtn = document.getElementById("c-view-grid");
+  const lBtn = document.getElementById("c-view-list");
+  if (gBtn) gBtn.onclick = () => { courseLayout = "grid"; rerenderFn(); };
+  if (lBtn) lBtn.onclick = () => { courseLayout = "list"; rerenderFn(); };
+
+  const fSel = document.getElementById("c-filter-sel");
+  if (fSel) fSel.onchange = (e) => { courseFilter = e.target.value; rerenderFn(); };
+
+  const sSel = document.getElementById("c-sort-sel");
+  if (sSel) sSel.onchange = (e) => { courseSort = e.target.value; rerenderFn(); };
+
+  const rBtn = document.getElementById("c-refresh");
+  if (rBtn) {
+    rBtn.onclick = async () => {
+      rBtn.disabled = true;
+      await fetchHub(hubData.student.id).catch(() => {});
+      rerenderFn();
+      showToast(lang === "en" ? "Portal updated" : "تم تحديث المقررات والملفات");
+    };
+  }
+
+  const sInp = document.getElementById("c-search");
+  if (sInp) {
+    sInp.oninput = (e) => {
+      courseSearch = e.target.value;
+      rerenderFn();
+      const again = document.getElementById("c-search");
+      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    };
+  }
+
+  root.querySelectorAll(".open-course-card").forEach((el) => {
+    const go = () => openCourse(el.dataset.cid, "overview");
+    el.onclick = go;
+    el.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
+  });
+}
+
+// =========================================================
+// SCREEN 1: HOME (Comprehensive Academic Portal)
+// =========================================================
+function renderHome() {
+  const { student, courses } = hubData;
+  const stats = getStats();
+  const liveCourse = (courses || []).find((c) => c.attendance && c.attendance.activeSession);
+  const firstName = student.name.split(/\s+/)[0];
+
+  const html = `
+    <main class="screen">
+      <section class="portal-welcome-strip">
+        <div class="welcome-copy">
+          <h1 class="welcome-title">${t("hello")} ${esc(firstName)}</h1>
+          <p class="welcome-sub">${formatFullDate()}${student.academicYear ? ` · ${esc(student.academicYear)}` : ""} · ${CONFIG.semester ? esc(CONFIG.semester.name) : ""}</p>
+        </div>
+
+        <div class="welcome-actions">
+          ${liveCourse ? `
+            <button id="home-live-attend" type="button" class="btn-live-pill">
+              <span class="live-pulse-dot"></span>
+              <span>${lang === "en" ? "Check in:" : "تسجيل حضور:"} ${esc(liveCourse.courseCode)}</span>
+            </button>` : ""}
+          <button id="home-quick-schedule" type="button" class="btn btn-secondary btn-sm">
+            ${IC.calendar(16)} <span>${t("schedule")}</span>
+          </button>
+        </div>
+      </section>
+
+      ${renderCourseOverviewBlock(courses || [])}
+
+      <section class="quick-services-grid">
+        <button type="button" class="service-tile" id="home-go-quizzes">
+          <div class="service-ic ic-indigo">${IC.clipboard(20)}</div>
+          <div class="row-main">
+            <span class="service-title">${t("onlineQuizzes")}</span>
+            <span class="service-sub">${stats.openQz > 0 ? `${stats.openQz} ${t("active")}` : (lang === "en" ? "View all quizzes" : "عرض الاختبارات الإلكترونية")}</span>
+          </div>
+          ${IC.chevNext(18)}
+        </button>
+
+        <button type="button" class="service-tile" id="home-go-grades">
+          <div class="service-ic ic-gold">${IC.chart(20)}</div>
+          <div class="row-main">
+            <span class="service-title">${t("gradesReport")}</span>
+            <span class="service-sub">${t("gradesSub")}</span>
+          </div>
+          ${IC.chevNext(18)}
+        </button>
+
+        <button type="button" class="service-tile" id="home-go-schedule">
+          <div class="service-ic ic-teal">${IC.calendar(20)}</div>
+          <div class="row-main">
+            <span class="service-title">${t("scheduleTitle")}</span>
+            <span class="service-sub">${lang === "en" ? "Weekly lectures & sections" : "مواعيد المحاضرات والسكاشن"}</span>
+          </div>
+          ${IC.chevNext(18)}
+        </button>
+
+        <button type="button" class="service-tile" id="home-go-history">
+          <div class="service-ic ic-maroon">${IC.scan(20)}</div>
+          <div class="row-main">
+            <span class="service-title">${t("history")}</span>
+            <span class="service-sub">${t("historySub")}</span>
+          </div>
+          ${IC.chevNext(18)}
+        </button>
+      </section>
     </main>
   `;
 
+  const root = mountShell("home", html);
+  bindCourseOverviewControls(root, renderHome);
+  const liveBtn = document.getElementById("home-live-attend");
+  if (liveBtn && liveCourse) liveBtn.onclick = () => startAttendanceFlow(liveCourse);
+  document.getElementById("home-quick-schedule").onclick = () => navigate("schedule");
+  document.getElementById("home-go-quizzes").onclick = () => navigate("quizzes");
+  document.getElementById("home-go-grades").onclick = () => navigate("grades");
+  document.getElementById("home-go-schedule").onclick = () => navigate("schedule");
+  document.getElementById("home-go-history").onclick = () => navigate("history");
+}
+
+// =========================================================
+// SCREEN 2: COURSES
+// =========================================================
+function renderCourses() {
+  const all = (hubData && hubData.courses) || [];
+  const html = `
+    <main class="screen">
+      ${renderCourseOverviewBlock(all)}
+    </main>
+  `;
   const root = mountShell("courses", html);
-  document.getElementById("c-view-grid").onclick = () => { courseLayout = "grid"; renderCourses(); };
-  document.getElementById("c-view-list").onclick = () => { courseLayout = "list"; renderCourses(); };
-  document.getElementById("c-refresh").onclick = async () => {
-    await fetchHub(hubData.student.id).catch(() => {});
-    renderCourses();
-    showToast(lang === "en" ? "Courses updated" : "تم تحديث قائمة المقررات");
-  };
-  const sInp = document.getElementById("c-search");
-  sInp.oninput = (e) => {
-    courseSearch = e.target.value;
-    renderCourses();
-    const again = document.getElementById("c-search");
-    if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-  };
-  root.querySelectorAll("[data-cf]").forEach((b) => { b.onclick = () => { courseFilter = b.dataset.cf; renderCourses(); }; });
-  root.querySelectorAll(".open-course-card").forEach((el) => { el.onclick = () => openCourse(el.dataset.cid, "overview"); });
+  bindCourseOverviewControls(root, renderCourses);
 }
 
 // =========================================================
@@ -1034,134 +1147,266 @@ function localizeSectionTitle(sec) {
   return sec.title;
 }
 
+function renderMaterialRow(m) {
+  const links = resolveMaterialLinks(m);
+  const badge = getFileBadgeInfo(m);
+  const dlLabel = links.isVideo ? (lang === "en" ? "Watch" : "مشاهدة") : (lang === "en" ? "Download" : "تحميل");
+  const prevLabel = lang === "en" ? "Preview" : "معاينة";
+  return `
+    <div class="mat-row">
+      <a class="mat-main-link" href="${esc(links.downloadUrl)}" target="_blank" rel="noopener">
+        <span class="file-badge ${badge.cls}">${badge.label}</span>
+        <div class="row-main">
+          <span class="mat-title">${esc(m.title)}</span>
+          <span class="mat-sub">${m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "")}</span>
+        </div>
+      </a>
+      <div class="mat-actions">
+        ${links.isDrive ? `<a class="mat-btn-preview" href="${esc(links.previewUrl)}" target="_blank" rel="noopener">${prevLabel}</a>` : ""}
+        <a class="mat-btn-dl" href="${esc(links.downloadUrl)}" target="_blank" rel="noopener">
+          ${IC.download(15)}
+          <span>${dlLabel}</span>
+        </a>
+      </div>
+    </div>`;
+}
+
 function renderCourseDetail() {
   const course = (hubData.courses || []).find((c) => c.id === selectedCourseId);
   if (!course) return navigate("courses");
 
   const cov = getCourseCover(course.id + course.courseCode);
-  const att = course.attendance;
+  const att = course.attendance || { percentage: 0, attendedCount: 0, totalSessions: 0 };
   const low = att.totalSessions > 0 && att.percentage < 75;
   const sections = getCourseSections(course);
-  const tabs = [
-    { key: "overview", label: t("overview") },
-    ...sections.filter((s) => s.sectionType !== "general").map((s) => ({ key: `sec:${s.id}`, label: localizeSectionTitle(s), sec: s })),
-    { key: "grades", label: t("grades") }
-  ];
 
+  // بناء القائمة الجانبية الخاصة بالمقرر فقط
+  const sidebarNavHtml = `
+    <div class="cs-sidebar-inner">
+      <button type="button" class="cs-back-btn" id="cd-back-side">
+        ${IC.chevBack(17)}
+        <span>${lang === "en" ? "All Courses" : "العودة للمقررات"}</span>
+      </button>
+
+      <div class="cs-course-mini">
+        <span class="cs-code-tag" style="background:${cov.solid || "#7A0C16"};">${esc(course.courseCode)}</span>
+        <div class="cs-mini-name">${esc(course.courseName)}</div>
+      </div>
+
+      <div class="cs-nav-list">
+        <button type="button" class="cs-nav-item ${courseTab === "overview" ? "active" : ""}" data-ct="overview">
+          <span>${lang === "en" ? "All Course Sections" : "جميع أقسام المقرر"}</span>
+          <span class="cs-count">${(course.materials || []).length + (course.quizzes || []).length}</span>
+        </button>
+
+        ${sections.map((sec) => {
+          const items = getSectionItems(course, sec);
+          const secKey = "sec:" + sec.id;
+          const isAct = courseTab === secKey;
+          return `
+            <div class="cs-nav-group">
+              <button type="button" class="cs-nav-item ${isAct ? "active" : ""}" data-ct="${esc(secKey)}">
+                <span class="cs-nav-label">${esc(localizeSectionTitle(sec))}</span>
+                <span class="cs-count">${items.length}</span>
+              </button>
+              ${items.length > 0 && sec.sectionType !== "quizzes" ? `
+                <div class="cs-sub-items">
+                  ${items.slice(0, 6).map((m) => {
+                    const lk = resolveMaterialLinks(m);
+                    return `<a class="cs-sub-link" href="${esc(lk.downloadUrl)}" target="_blank" rel="noopener">${esc(m.title)}</a>`;
+                  }).join("")}
+                </div>` : ""}
+            </div>`;
+        }).join("")}
+
+        <div class="cs-nav-divider"></div>
+
+        <button type="button" class="cs-nav-item ${courseTab === "grades" ? "active" : ""}" data-ct="grades">
+          <span>${t("grades")}</span>
+        </button>
+
+        <button type="button" class="cs-nav-item" id="cd-side-history">
+          <span>${t("history")}</span>
+          <span class="cs-count">${att.percentage}%</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  // بناء محتوى المقرر
   let mainContent = "";
   if (courseTab === "overview") {
-    const latest = (course.materials || []).slice(0, 5);
-    mainContent = `
-      <section class="section-block">
-        <h2 class="t-section">${t("latestFiles")}</h2>
-        ${latest.length === 0 ? `<div class="card"><p class="t-sub">${t("noFilesYet")}</p></div>` : `
-          <div class="list-card">
-            ${latest.map((m) => `
-              <a class="list-row" href="${esc(m.fileUrl)}" target="_blank" rel="noopener">
-                <div class="row-main">
-                  <span class="row-line-1">${esc(m.title)}</span>
-                  <span class="row-line-2">${m.createdAt ? formatShortDate(m.createdAt) : ""}</span>
-                </div>
-                ${IC.download(20)}
-              </a>`).join("")}
-          </div>`}
-      </section>`;
+    mainContent = sections.map((sec) => {
+      const items = getSectionItems(course, sec);
+      const isCollapsed = collapsedSections.has(course.id + ":" + sec.id);
+      const secTitle = localizeSectionTitle(sec);
+      return `
+        <section class="course-sec-card">
+          <button type="button" class="acc-head" data-acc="${esc(sec.id)}">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <span class="acc-chevron ${isCollapsed ? "collapsed" : ""}">▾</span>
+              <h2 class="acc-title">${esc(secTitle)}</h2>
+            </div>
+            <span class="count-pill">${items.length}</span>
+          </button>
+          ${isCollapsed ? "" : `
+            <div class="acc-body">
+              ${sec.sectionType === "quizzes"
+                ? (items.length === 0 ? `<p class="t-sub acc-empty">${t("noQuizzesYet")}</p>` : `<div style="display:flex;flex-direction:column;gap:10px;">${items.map((q) => renderQuizCard(q, course)).join("")}</div>`)
+                : (items.length === 0 ? `<p class="t-sub acc-empty">${t("noSectionFiles")}</p>` : `<div class="mat-list">${items.map(renderMaterialRow).join("")}</div>`)}
+            </div>`}
+        </section>`;
+    }).join("");
   } else if (courseTab === "grades") {
     const manual = (course.grades && course.grades.items) || [];
     const syncedIds = new Set(manual.map((g) => g.quizId).filter(Boolean));
     const quizExtra = (course.quizzes || []).filter((q) => q.submission && !syncedIds.has(q.id));
     mainContent = `
-      <section class="section-block">
-        <h2 class="t-section">${t("grades")}</h2>
-        ${manual.length === 0 && quizExtra.length === 0 ? `<div class="card"><p class="t-sub">${t("noGradesYet")}</p></div>` : `
-          <div class="list-card">
-            ${manual.map((g) => `
-              <div class="list-row static">
-                <div class="row-main">
-                  <span class="row-line-1">${esc(g.label)}</span>
-                  <span class="row-line-2">${t("gradesReport")}</span>
-                </div>
-                <span class="t-title">${esc(g.value)}</span>
-              </div>`).join("")}
-            ${quizExtra.map((q) => `
-              <div class="list-row static">
-                <div class="row-main">
-                  <span class="row-line-1">${esc(q.title)}</span>
-                  <span class="row-line-2">${t("onlineQuizzes")}</span>
-                </div>
-                <span class="t-title">${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</span>
-              </div>`).join("")}
-          </div>`}
+      <section class="course-sec-card">
+        <div class="acc-head static-head">
+          <h2 class="acc-title">${t("grades")}</h2>
+        </div>
+        <div class="acc-body">
+          ${manual.length === 0 && quizExtra.length === 0 ? `<p class="t-sub acc-empty">${t("noGradesYet")}</p>` : `
+            <div class="list-card" style="border:none;box-shadow:none;">
+              ${manual.map((g) => `
+                <div class="list-row static">
+                  <div class="row-main">
+                    <span class="row-line-1">${esc(g.label)}</span>
+                    <span class="row-line-2">${t("gradesReport")}</span>
+                  </div>
+                  <span class="t-title">${esc(g.value)}</span>
+                </div>`).join("")}
+              ${quizExtra.map((q) => `
+                <div class="list-row static">
+                  <div class="row-main">
+                    <span class="row-line-1">${esc(q.title)}</span>
+                    <span class="row-line-2">${t("onlineQuizzes")}</span>
+                  </div>
+                  <span class="t-title">${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</span>
+                </div>`).join("")}
+            </div>`}
+        </div>
       </section>`;
   } else if (courseTab.startsWith("sec:")) {
     const sec = sections.find((s) => s.id === courseTab.slice(4));
     const items = sec ? getSectionItems(course, sec) : [];
-    if (sec && sec.sectionType === "quizzes") {
-      mainContent = `
-        <section class="section-block">
-          <h2 class="t-section">${t("quizzes")}</h2>
-          ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noQuizzesYet")}</p></div>` :
-            items.map((q) => renderQuizCard(q, course)).join("")}
-        </section>`;
-    } else {
-      mainContent = `
-        <section class="section-block">
-          <div class="section-head">
-            <h2 class="t-section">${esc(sec ? localizeSectionTitle(sec) : "")}</h2>
-            <span class="t-label">${items.length}</span>
-          </div>
-          ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noSectionFiles")}</p></div>` : `
-            <div class="list-card">
-              ${items.map((m) => `
-                <a class="list-row" href="${esc(m.fileUrl)}" target="_blank" rel="noopener">
-                  <div class="row-main">
-                    <span class="row-line-1">${esc(m.title)}</span>
-                    <span class="row-line-2">${m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "")}</span>
-                  </div>
-                  ${IC.download(20)}
-                </a>`).join("")}
-            </div>`}
-        </section>`;
-    }
+    mainContent = `
+      <section class="course-sec-card">
+        <div class="acc-head static-head">
+          <h2 class="acc-title">${esc(sec ? localizeSectionTitle(sec) : "")}</h2>
+          <span class="count-pill">${items.length}</span>
+        </div>
+        <div class="acc-body">
+          ${sec && sec.sectionType === "quizzes"
+            ? (items.length === 0 ? `<p class="t-sub acc-empty">${t("noQuizzesYet")}</p>` : `<div style="display:flex;flex-direction:column;gap:10px;">${items.map((q) => renderQuizCard(q, course)).join("")}</div>`)
+            : (items.length === 0 ? `<p class="t-sub acc-empty">${t("noSectionFiles")}</p>` : `<div class="mat-list">${items.map(renderMaterialRow).join("")}</div>`)}
+        </div>
+      </section>`;
   }
 
+  const mobilePills = [
+    { key: "overview", label: lang === "en" ? "All Sections" : "الكل" },
+    ...sections.map((s) => ({ key: "sec:" + s.id, label: localizeSectionTitle(s) })),
+    { key: "grades", label: t("grades") }
+  ];
+
   const html = `
-    <main class="screen">
-      <div class="course-cover-lg" style="background:${cov.color};">
-        ${coverPatternSvg(cov.pat)}
-        <div class="section-head">
-          <button id="cd-back" type="button" class="icon-btn" style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.28);color:#FFFFFF;">${IC.chevBack(20)}</button>
-          <span class="cover-code">${esc(course.courseCode)}</span>
-        </div>
-        <h1 class="t-screen" style="color:#FFFFFF;font-size:24px;">${esc(course.courseName)}</h1>
-        <p style="margin:0;font-size:14px;color:rgba(255,255,255,0.88);">${esc(course.doctorName)} · ${esc(getCourseDayLabel(course))}</p>
+    <main class="screen course-workspace-screen">
+      <!-- شريط الموبايل العلوي داخل المقرر (أقسام المقرر + رجوع) -->
+      <div class="mobile-course-bar">
+        <button type="button" id="cd-mobile-drawer-btn" class="btn-soft-action">
+          ${IC.list(17)}
+          <span>${lang === "en" ? "Course Index" : "أقسام المقرر"}</span>
+        </button>
+        <button type="button" id="cd-back-mobile" class="btn-soft-action">
+          ${IC.chevBack(16)}
+          <span>${lang === "en" ? "Courses" : "المقررات"}</span>
+        </button>
       </div>
 
-      <div class="tabs-strip">
-        ${tabs.map((tb) => `<button type="button" class="tab-item ${courseTab === tb.key ? "active" : ""}" data-ct="${esc(tb.key)}">${esc(tb.label)}</button>`).join("")}
+      <div class="mobile-sec-pills">
+        ${mobilePills.map((p) => `<button type="button" class="chip ${courseTab === p.key ? "active" : ""}" data-ct="${esc(p.key)}">${esc(p.label)}</button>`).join("")}
       </div>
 
-      <div class="course-detail-layout">
-        <div>${mainContent}</div>
-        <aside class="card">
-          <div class="section-head">
-            <span class="t-label">${t("attend")}</span>
-            <span class="status-chip ${low ? "danger" : "ok"}">${att.percentage}%</span>
-          </div>
-          <div class="bar-track"><div class="bar-fill ${low ? "danger" : "ok"}" style="width:${att.percentage}%;"></div></div>
-          <p class="t-sub">${att.attendedCount} / ${att.totalSessions} · ${low ? (lang === "en" ? "Below 75%" : "تحت الحد الأدنى 75%") : (lang === "en" ? "Above 75%" : "فوق الحد الأدنى 75%")}</p>
-          <button id="cd-attend" type="button" class="btn btn-primary btn-full">${t("recordAttendance")}</button>
-          <button id="cd-history" type="button" class="btn btn-secondary btn-full">${t("history")}</button>
+      <!-- الدرج الجانبي على الموبايل -->
+      ${courseDrawerOpen ? `
+        <div class="cs-drawer-backdrop" id="cd-drawer-backdrop">
+          <aside class="cs-drawer-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px;">
+              <strong>${lang === "en" ? "Course Sections" : "فهرس المقرر"}</strong>
+              <button type="button" id="cd-close-drawer" class="icon-btn" style="width:34px;height:34px;">${IC.close(16)}</button>
+            </div>
+            ${sidebarNavHtml}
+          </aside>
+        </div>` : ""}
+
+      <div class="course-workspace-grid">
+        <!-- القائمة الجانبية داخل صفحة المقرر فقط (Desktop) -->
+        <aside class="course-only-sidebar">
+          ${sidebarNavHtml}
         </aside>
+
+        <!-- محتوى المقرر الرئيسي -->
+        <div class="course-workspace-main">
+          <div class="course-cover-lg" style="background:${cov.color};">
+            ${coverPatternSvg(cov.pat)}
+            <div class="section-head" style="flex-wrap:wrap;gap:8px;">
+              <span class="cover-code">${esc(course.courseCode)}</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="cd-attend" type="button" class="btn-cover-action">${IC.scan(15)} <span>${t("recordAttendance")}</span></button>
+              </div>
+            </div>
+            <h1 class="course-hero-title">${esc(course.courseName)}</h1>
+            <p class="course-hero-sub">${esc(course.doctorName)} · ${esc(getCourseDayLabel(course))} · ${t("attend")}: ${att.percentage}%</p>
+          </div>
+
+          <div class="course-sections-stack">
+            ${mainContent}
+          </div>
+        </div>
       </div>
     </main>
   `;
 
   const root = mountShell("courses", html);
-  document.getElementById("cd-back").onclick = () => navigate("courses");
-  root.querySelectorAll("[data-ct]").forEach((b) => { b.onclick = () => { courseTab = b.dataset.ct; renderCourseDetail(); }; });
-  document.getElementById("cd-attend").onclick = () => startAttendanceFlow(course);
-  document.getElementById("cd-history").onclick = () => { historyCourseId = course.id; navigate("history"); };
+
+  const goCourses = () => { courseDrawerOpen = false; navigate("courses"); };
+  const b1 = document.getElementById("cd-back-side");
+  const b2 = document.getElementById("cd-back-mobile");
+  if (b1) b1.onclick = goCourses;
+  if (b2) b2.onclick = goCourses;
+
+  root.querySelectorAll("[data-ct]").forEach((b) => {
+    b.onclick = () => {
+      courseTab = b.dataset.ct;
+      courseDrawerOpen = false;
+      renderCourseDetail();
+    };
+  });
+
+  root.querySelectorAll("[data-acc]").forEach((b) => {
+    b.onclick = () => {
+      const k = course.id + ":" + b.dataset.acc;
+      if (collapsedSections.has(k)) collapsedSections.delete(k);
+      else collapsedSections.add(k);
+      renderCourseDetail();
+    };
+  });
+
+  const drawerBtn = document.getElementById("cd-mobile-drawer-btn");
+  if (drawerBtn) drawerBtn.onclick = () => { courseDrawerOpen = true; renderCourseDetail(); };
+  const closeDrawer = document.getElementById("cd-close-drawer");
+  if (closeDrawer) closeDrawer.onclick = () => { courseDrawerOpen = false; renderCourseDetail(); };
+  const backdrop = document.getElementById("cd-drawer-backdrop");
+  if (backdrop) backdrop.onclick = (e) => { if (e.target === backdrop) { courseDrawerOpen = false; renderCourseDetail(); } };
+
+  const attBtn = document.getElementById("cd-attend");
+  if (attBtn) attBtn.onclick = () => startAttendanceFlow(course);
+  root.querySelectorAll("#cd-side-history").forEach((el) => {
+    el.onclick = () => { courseDrawerOpen = false; historyCourseId = course.id; navigate("history"); };
+  });
+
   bindQuizButtons(root, course);
 }
 
