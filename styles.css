@@ -2010,3 +2010,24 @@ body.dark .meta-pill.accent { color: #FDE047; }
   .topbar-brand { padding: 4px !important; gap: 0 !important; }
   .topbar-inner { gap: 8px !important; padding: 0 12px !important; }
 }
+
+
+/* MUC_CHIP_SCROLL_FIX_V91: Prevent horizontal pills/chips from shrinking or clipping on mobile */
+.chips-row,
+.mobile-sec-pills,
+.tabs-strip {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+.chips-row > *,
+.mobile-sec-pills > *,
+.tabs-strip > *,
+.chip {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+}

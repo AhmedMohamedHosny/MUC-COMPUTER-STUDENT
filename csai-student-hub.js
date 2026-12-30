@@ -1313,6 +1313,7 @@ function renderCourses() {
     </main>
   `;
   const root = mountShell("courses", html);
+  if (window.MUC_OFFLINE_BATCH) window.MUC_OFFLINE_BATCH.mountCourseOfflineBar(document.getElementById("cd-offline-pack-slot"), course.materials || []);
   bindCourseOverviewControls(root, renderCourses);
 }
 
@@ -1565,6 +1566,7 @@ function renderCourseDetail() {
             <p class="course-hero-sub">${esc(course.doctorName)} · ${esc(getCourseDayLabel(course))} · ${t("attend")}: ${att.percentage}%</p>
           </div>
 
+          <div id="cd-offline-pack-slot"></div>
           <div class="course-sections-stack">
             ${mainContent}
           </div>

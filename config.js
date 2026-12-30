@@ -1,10 +1,9 @@
 /**
  * MUC Student Portal — Faculty of Computers & Artificial Intelligence (CSAI)
- * Cloudflare Workers + D1 Production Configuration
+ * Production Configuration (Same-Origin Gateway)
  */
 export const CONFIG = {
-  apiBaseUrl: "https://muc-csai-api.ahmedmohamedhosny100.workers.dev",
-  firebaseConfig: { projectId: "muc-csai-cloudflare" },
+  apiBaseUrl: "",
   faculty: {
     nameAr: "كلية الحاسبات والذكاء الاصطناعي",
     nameEn: "Faculty of Computers & Artificial Intelligence",
