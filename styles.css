@@ -2031,3 +2031,32 @@ body.dark .meta-pill.accent { color: #FDE047; }
   min-width: max-content !important;
   white-space: nowrap !important;
 }
+
+
+/* MUC_ACC_ARROW_V93: Clean side/down toggle arrow replacing section count circles */
+.acc-arrow-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border, #e2e8f0);
+  color: var(--primary, #8b1a2b);
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, color 0.16s ease;
+}
+.acc-head:hover .acc-arrow-pill {
+  background: rgba(139, 26, 43, 0.1);
+}
+.acc-arrow-pill svg {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Open: pointing DOWN (0deg). Collapsed: pointing SIDEWAYS (90deg in RTL -> left, -90deg in LTR -> right) */
+html[dir="rtl"] .acc-arrow-pill.collapsed svg {
+  transform: rotate(90deg);
+}
+html[dir="ltr"] .acc-arrow-pill.collapsed svg {
+  transform: rotate(-90deg);
+}

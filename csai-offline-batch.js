@@ -63,7 +63,9 @@
 
   function markLinkBadges(cachedSet) {
     document.querySelectorAll("a[href]").forEach((a) => {
-      if (a.closest("#muc-file-viewer-modal")) return;
+      if (a.closest("#muc-file-viewer-modal") || a.classList.contains("mat-main-link") || a.classList.contains("cs-sub-link")) return;
+      const _mr = a.closest(".mat-row");
+      if (_mr && _mr.querySelector(".muc-off-badge")) return;
       const href = a.dataset.mucProxy || a.getAttribute("href") || "";
       if (!href.startsWith("/files/")) return;
       if (!cachedSet.has(href)) return;

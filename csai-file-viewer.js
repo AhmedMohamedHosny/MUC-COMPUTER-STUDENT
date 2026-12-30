@@ -1,6 +1,7 @@
-// MUC CSAI In-App File Viewer & Offline Cache Engine (v9.0 - Heavy Native Pinch-Zoom + Crisp Arabic PDF)
+// MUC CSAI In-App File Viewer, Full-Screen & Study Annotation Studio (v9.3)
 (function () {
   const OFFLINE_CACHE = "muc-csai-offline-files-v1";
+  const NOTES_PREFIX = "muc_pdf_study_v1_";
   const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
   const PDFJS_URL = PDFJS_BASE + "pdf.min.js";
   const PDFJS_WORKER = PDFJS_BASE + "pdf.worker.min.js";
@@ -10,8 +11,50 @@
   let pdfJsPromise = null;
   let workerBlobUrl = null;
 
+  function isEn() {
+    const html = document.documentElement;
+    if (html.dir && html.dir.toLowerCase() === "ltr") return true;
+    if (html.lang && html.lang.toLowerCase().startsWith("en")) return true;
+    return (localStorage.getItem("muc_lang") || "").toLowerCase().startsWith("en");
+  }
+
   function isMobileDevice() {
     return window.innerWidth < 900 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  }
+
+  function storageKeyFor(proxyUrl) {
+    let h = 0;
+    const s = String(proxyUrl || "");
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return NOTES_PREFIX + Math.abs(h).toString(36) + "_" + s.length;
+  }
+
+  function loadAnnotations(proxyUrl) {
+    try {
+      const raw = localStorage.getItem(storageKeyFor(proxyUrl));
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveAnnotations(proxyUrl, map) {
+    try {
+      const keys = Object.keys(map || {}).filter((k) => Array.isArray(map[k]) && map[k].length > 0);
+      if (keys.length === 0) {
+        localStorage.removeItem(storageKeyFor(proxyUrl));
+      } else {
+        const clean = {};
+        keys.forEach((k) => { clean[k] = map[k]; });
+        localStorage.setItem(storageKeyFor(proxyUrl), JSON.stringify(clean));
+      }
+    } catch {}
+  }
+
+  function hasAnyAnnotations(proxyUrl) {
+    const m = loadAnnotations(proxyUrl);
+    return Object.values(m).some((arr) => Array.isArray(arr) && arr.length > 0);
   }
 
   async function fetchCachedText(url) {
@@ -124,7 +167,13 @@
     } catch (_) {}
   }
 
+  // FIXED: Show ONLY ONE offline badge inside .mat-actions (never next to Lecture title / PPTX!)
   function decorateLinks() {
+    document.querySelectorAll(".mat-row").forEach((row) => {
+      // Remove any stray badge placed directly inside .mat-row or .mat-main-link
+      row.querySelectorAll(":scope > .muc-off-badge, .mat-main-link .muc-off-badge").forEach((b) => b.remove());
+    });
+
     document.querySelectorAll("a[href]").forEach((a) => {
       if (a.closest("#muc-file-viewer-modal")) return;
       const rawHref = a.getAttribute("href") || "";
@@ -136,20 +185,157 @@
       a.dataset.mucProxy = clean;
       a.dataset.mucTitle = title;
 
-      const isSaved = cachedSet.has(clean);
-      const existing = a.parentElement && a.parentElement.querySelector(".muc-off-badge[data-for='" + CSS.escape(clean) + "']");
-      if (isSaved && !existing && a.parentElement) {
-        const badge = document.createElement("span");
-        badge.className = "muc-off-badge";
-        badge.dataset.for = clean;
-        badge.textContent = "✓ أوفلاين";
-        badge.style.cssText = "background:#dcfce7;color:#166534;border:1px solid #86efac;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;";
-        a.parentElement.insertBefore(badge, a);
-      }
+      if (!cachedSet.has(clean)) return;
+
+      // Skip main title link & sidebar sub-links so badge never duplicates next to lecture title
+      if (a.classList.contains("mat-main-link") || a.classList.contains("cs-sub-link")) return;
+
+      const matRow = a.closest(".mat-row");
+      const targetParent = matRow ? matRow.querySelector(".mat-actions") : a.parentElement;
+      if (!targetParent) return;
+      if (targetParent.querySelector(".muc-off-badge")) return;
+
+      const badge = document.createElement("span");
+      badge.className = "muc-off-badge";
+      badge.dataset.for = clean;
+      badge.textContent = isEn() ? "✓ Offline" : "✓ أوفلاين";
+      badge.style.cssText =
+        "background:#dcfce7;color:#166534;border:1px solid #86efac;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;display:inline-flex;align-items:center;";
+      targetParent.insertBefore(badge, targetParent.firstChild);
     });
   }
 
-  async function renderPdfOnMobile(arrayBuffer, bodyEl) {
+  function injectViewerStyles() {
+    if (document.getElementById("muc-viewer-studio-css")) return;
+    const st = document.createElement("style");
+    st.id = "muc-viewer-studio-css";
+    st.textContent = `
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-top-header,
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-zoom-bar,
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-anno-bar {
+        display: none !important;
+      }
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-fs-hud {
+        display: flex !important;
+      }
+      .mfv-fs-hud {
+        display: none;
+        position: fixed;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        left: 12px;
+        z-index: 100010;
+        gap: 8px;
+        align-items: center;
+      }
+      .mfv-fs-pill {
+        background: rgba(15, 23, 42, 0.82);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        backdrop-filter: blur(8px);
+        padding: 7px 13px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 800;
+        cursor: pointer;
+        font-family: inherit;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+      }
+      .mfv-tool-btn {
+        background: #1e293b;
+        color: #e2e8f0;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 6px 10px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition: background .15s, border-color .15s, transform .12s;
+      }
+      .mfv-tool-btn.active {
+        background: #981829;
+        color: #fff;
+        border-color: #f87171;
+        box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.3);
+      }
+      .mfv-color-dot {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        cursor: pointer;
+        flex-shrink: 0;
+        padding: 0;
+        transition: transform .14s;
+      }
+      .mfv-color-dot.active {
+        border-color: #fff;
+        transform: scale(1.22);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+      }
+      .mfv-page-wrap {
+        position: relative;
+        flex-shrink: 0;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+        background: #fff;
+      }
+      .mfv-anno-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 3;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function promptTextNoteModal(initialText, onSave, onDelete) {
+    const prev = document.getElementById("mfv-text-modal");
+    if (prev) prev.remove();
+    const en = isEn();
+    const ov = document.createElement("div");
+    ov.id = "mfv-text-modal";
+    ov.style.cssText =
+      "position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:18px;";
+    ov.innerHTML = `
+      <div style="background:#0f172a;color:#f8fafc;border:1px solid rgba(255,255,255,0.16);border-radius:16px;max-width:380px;width:100%;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,0.5);direction:${en ? "ltr" : "rtl"};">
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px;">${en ? "✍️ Add Study Note on Page" : "✍️ كتابة ملاحظة / نص على الصفحة"}</div>
+        <textarea id="mfv-tm-inp" rows="3" placeholder="${en ? "Type your note here..." : "اكتب الملاحظة أو التعليق هنا..."}" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1.5px solid #334155;background:#1e293b;color:#fff;font-family:inherit;font-size:14px;resize:vertical;outline:none;">${String(initialText || "").replace(/</g, "&lt;")}</textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <div>
+            ${onDelete ? `<button id="mfv-tm-del" type="button" style="background:#7f1d1d;color:#fecaca;border:none;padding:8px 12px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;">🗑️ ${en ? "Delete" : "حذف"}</button>` : ""}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="mfv-tm-cancel" type="button" style="background:#334155;color:#e2e8f0;border:none;padding:8px 14px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;">${en ? "Cancel" : "إلغاء"}</button>
+            <button id="mfv-tm-ok" type="button" style="background:#16a34a;color:#fff;border:none;padding:8px 16px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;">💾 ${en ? "Save" : "حفظ"}</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    const inp = ov.querySelector("#mfv-tm-inp");
+    setTimeout(() => inp.focus(), 40);
+    const close = () => ov.remove();
+    ov.querySelector("#mfv-tm-cancel").onclick = close;
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    const delBtn = ov.querySelector("#mfv-tm-del");
+    if (delBtn && onDelete) delBtn.onclick = () => { close(); onDelete(); };
+    ov.querySelector("#mfv-tm-ok").onclick = () => {
+      const val = inp.value.trim();
+      close();
+      if (val) onSave(val);
+    };
+  }
+
+  async function renderInteractivePdf(arrayBuffer, bodyEl, modalEl, proxyUrl, openToolsByDefault) {
     const pdfjsLib = await loadPdfJs();
     const pdf = await pdfjsLib.getDocument({
       data: new Uint8Array(arrayBuffer.slice(0)),
@@ -160,21 +346,65 @@
       isEvalSupported: false
     }).promise;
 
+    const en = isEn();
     let zoom = 1.0;
     const MIN_ZOOM = 1.0;
     const MAX_ZOOM = 3.5;
     let renderToken = 0;
     let sharpenTimer = null;
 
+    // Study Annotation State (persisted per file in localStorage)
+    const annotations = loadAnnotations(proxyUrl); // { [pageNum]: [item, ...] }
+    const historyStack = []; // for Undo
+    const peekedIds = new Set(); // toggled-open hide boxes during study
+    let revealAllHidden = false;
+
+    let activeTool = "pan"; // pan | highlight | pen | text | hide | eraser
+    let penColor = "#dc2626";
+    let hlColor = "#fde047";
+    let hideColor = "#0f172a";
+    let toolsBarOpen = Boolean(openToolsByDefault);
+
+    const PEN_COLORS = ["#dc2626", "#2563eb", "#0f172a", "#16a34a", "#9333ea"];
+    const HL_COLORS = ["#fde047", "#4ade80", "#f472b6", "#38bdf8"];
+    const HIDE_COLORS = ["#0f172a", "#7f1d1d", "#1e3a8a", "#14532d"];
+
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;width:100%;height:100%;">
-        <div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12.5px;font-weight:700;user-select:none;">
-          <button id="mfv-zout" type="button" style="background:#334155;color:#fff;border:none;width:32px;height:30px;border-radius:8px;font-size:16px;font-weight:800;cursor:pointer;">−</button>
-          <button id="mfv-zreset" type="button" title="إعادة الحجم 100%" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);padding:4px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">
-            <span id="mfv-page-info">${pdf.numPages} صفحة (100%)</span>
-          </button>
-          <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:32px;height:30px;border-radius:8px;font-size:16px;font-weight:800;cursor:pointer;">+</button>
+        <!-- Zoom & Quick Study Toggle Bar -->
+        <div class="mfv-zoom-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12px;font-weight:700;user-select:none;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="mfv-zout" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">−</button>
+            <button id="mfv-zreset" type="button" title="100%" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);padding:4px 9px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;">
+              <span id="mfv-page-info">${pdf.numPages} ${en ? "p" : "صفحة"} (100%)</span>
+            </button>
+            <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">+</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="mfv-toggle-tools" type="button" class="mfv-tool-btn ${toolsBarOpen ? "active" : ""}">✏️ ${en ? "Study Tools" : "تظليل وكتابة"}</button>
+            <button id="mfv-peek-all" type="button" class="mfv-tool-btn" title="${en ? "Reveal / Hide all memory boxes" : "كشف / إخفاء مربعات الحفظ"}" style="display:none;">👁 ${en ? "Reveal" : "كشف المخفي"}</button>
+          </div>
         </div>
+
+        <!-- Collapsible Study & Annotation Toolbar -->
+        <div id="mfv-anno-bar" class="mfv-anno-bar" style="display:${toolsBarOpen ? "flex" : "none"};flex-direction:column;gap:7px;padding:8px 10px;background:#111827;border-bottom:1px solid rgba(255,255,255,0.12);user-select:none;">
+          <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;">
+            <button type="button" class="mfv-tool-btn active" data-tool="pan">🖐 ${en ? "Read" : "قراءة"}</button>
+            <button type="button" class="mfv-tool-btn" data-tool="highlight">🖍️ ${en ? "Highlight" : "هايلايت"}</button>
+            <button type="button" class="mfv-tool-btn" data-tool="pen">✏️ ${en ? "Pen" : "قلم"}</button>
+            <button type="button" class="mfv-tool-btn" data-tool="text">🔤 ${en ? "Text" : "نص"}</button>
+            <button type="button" class="mfv-tool-btn" data-tool="hide">🙈 ${en ? "Hide Box" : "إخفاء للحفظ"}</button>
+            <button type="button" class="mfv-tool-btn" data-tool="eraser">🧹 ${en ? "Erase" : "ممحاة"}</button>
+            <button id="mfv-undo" type="button" class="mfv-tool-btn">↩️ ${en ? "Undo" : "تراجع"}</button>
+            <button id="mfv-clear-all" type="button" class="mfv-tool-btn" style="color:#fca5a5;">🗑️ ${en ? "Clear" : "مسح"}</button>
+          </div>
+          <div id="mfv-tool-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px;color:#94a3b8;">
+            <div id="mfv-colors" style="display:flex;align-items:center;gap:7px;"></div>
+            <div id="mfv-hint" style="font-weight:600;"></div>
+          </div>
+        </div>
+
+        <!-- PDF Viewport -->
         <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:0;background:#1e293b;overscroll-behavior:contain;">
           <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
         </div>
@@ -184,13 +414,18 @@
     const scroller = bodyEl.querySelector("#mfv-pages");
     const stage = bodyEl.querySelector("#mfv-stage");
     const infoEl = bodyEl.querySelector("#mfv-page-info");
+    const annoBar = bodyEl.querySelector("#mfv-anno-bar");
+    const toggleToolsBtn = bodyEl.querySelector("#mfv-toggle-tools");
+    const peekAllBtn = bodyEl.querySelector("#mfv-peek-all");
+    const colorsWrap = bodyEl.querySelector("#mfv-colors");
+    const hintEl = bodyEl.querySelector("#mfv-hint");
+    const fsPeekBtn = modalEl.querySelector("#mfv-fs-peek");
 
-    const baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, 860));
+    const baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, isMobileDevice() ? 860 : 940));
     const basePageW = baseViewportW - 16;
     const BASE_PAD_TOP = 12;
     const BASE_GAP = 12;
 
-    // Pre-build persistent page slots once (never cleared -> zero flicker!)
     const pageEntries = [];
     const frag = document.createDocumentFragment();
     for (let num = 1; num <= pdf.numPages; num++) {
@@ -200,14 +435,23 @@
       const baseW = vp1.width * fitScale1;
       const baseH = vp1.height * fitScale1;
 
-      const canvas = document.createElement("canvas");
-      canvas.dir = "ltr";
-      canvas.style.display = "block";
-      canvas.style.background = "#fff";
-      canvas.style.borderRadius = "8px";
-      canvas.style.boxShadow = "0 6px 20px rgba(0,0,0,0.36)";
-      canvas.style.flexShrink = "0";
-      frag.appendChild(canvas);
+      const wrap = document.createElement("div");
+      wrap.className = "mfv-page-wrap";
+      wrap.dataset.page = String(num);
+
+      const pdfCanvas = document.createElement("canvas");
+      pdfCanvas.dir = "ltr";
+      pdfCanvas.style.display = "block";
+      pdfCanvas.style.width = "100%";
+      pdfCanvas.style.height = "100%";
+
+      const annoCanvas = document.createElement("canvas");
+      annoCanvas.className = "mfv-anno-canvas";
+      annoCanvas.dir = "ltr";
+
+      wrap.appendChild(pdfCanvas);
+      wrap.appendChild(annoCanvas);
+      frag.appendChild(wrap);
 
       pageEntries.push({
         num,
@@ -215,36 +459,172 @@
         fitScale1,
         baseW,
         baseH,
-        canvas,
+        wrap,
+        canvas: pdfCanvas,
+        annoCanvas,
         renderedZoom: 0
       });
     }
     stage.appendChild(frag);
 
-    // Apply exact geometric scaling (every coordinate scales identically by z!)
+    function countHideBoxes() {
+      let c = 0;
+      for (const arr of Object.values(annotations)) {
+        if (!Array.isArray(arr)) continue;
+        for (const it of arr) if (it.type === "hide") c++;
+      }
+      return c;
+    }
+
+    function syncPeekButtons() {
+      const hasHide = countHideBoxes() > 0;
+      if (peekAllBtn) {
+        peekAllBtn.style.display = hasHide ? "inline-flex" : "none";
+        peekAllBtn.classList.toggle("active", revealAllHidden);
+        peekAllBtn.textContent = revealAllHidden
+          ? (en ? "🙈 Re-hide All" : "🙈 إخفاء الكل")
+          : (en ? "👁 Reveal All" : "👁 كشف المخفي");
+      }
+      if (fsPeekBtn) {
+        fsPeekBtn.style.display = hasHide ? "inline-flex" : "none";
+        fsPeekBtn.textContent = revealAllHidden ? (en ? "🙈 Hide" : "🙈 إخفاء") : (en ? "👁 Reveal" : "👁 كشف");
+      }
+    }
+
+    function drawSingleItem(ctx, it, w, h) {
+      ctx.save();
+      if (it.type === "pen" || it.type === "highlight") {
+        const pts = it.pts || [];
+        if (pts.length > 0) {
+          ctx.beginPath();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = it.color || "#dc2626";
+          ctx.globalAlpha = it.type === "highlight" ? 0.34 : 0.95;
+          ctx.lineWidth = (it.width || (it.type === "highlight" ? 0.032 : 0.0045)) * w;
+          ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i][0] * w, pts[i][1] * h);
+          }
+          if (pts.length === 1) ctx.lineTo(pts[0][0] * w + 0.5, pts[0][1] * h + 0.5);
+          ctx.stroke();
+        }
+      } else if (it.type === "hide") {
+        const rx = Math.min(it.x1, it.x2) * w;
+        const ry = Math.min(it.y1, it.y2) * h;
+        const rw = Math.abs(it.x2 - it.x1) * w;
+        const rh = Math.abs(it.y2 - it.y1) * h;
+        const isPeeked = revealAllHidden || peekedIds.has(it.id);
+
+        const rad = Math.min(8, rw / 4, rh / 4);
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, rad);
+        else ctx.rect(rx, ry, rw, rh);
+
+        if (isPeeked) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.08)";
+          ctx.fill();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = "#f59e0b";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = it.color || "#0f172a";
+          ctx.globalAlpha = 0.97;
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.35)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          if (rw > 42 && rh > 16) {
+            ctx.fillStyle = "rgba(255,255,255,0.82)";
+            ctx.font = `700 ${Math.max(10, Math.min(13, Math.floor(rh * 0.48)))}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(en ? "Tap to peek" : "اضغط للكشف", rx + rw / 2, ry + rh / 2);
+          }
+        }
+      } else if (it.type === "text") {
+        const tx = it.x * w;
+        const ty = it.y * h;
+        const fontSize = Math.max(12, Math.round((it.size || 0.036) * w));
+        ctx.font = `700 ${fontSize}px "IBM Plex Sans Arabic", sans-serif`;
+        const lines = String(it.text || "").split("\n");
+        let maxW = 0;
+        lines.forEach((ln) => { maxW = Math.max(maxW, ctx.measureText(ln).width); });
+        const padX = 8;
+        const padY = 5;
+        const lineH = fontSize * 1.35;
+        const boxW = maxW + padX * 2;
+        const boxH = lines.length * lineH + padY * 2;
+
+        ctx.fillStyle = "rgba(255, 251, 235, 0.94)";
+        ctx.strokeStyle = it.color || "#dc2626";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(tx - boxW / 2, ty - boxH / 2, boxW, boxH, 7);
+        else ctx.rect(tx - boxW / 2, ty - boxH / 2, boxW, boxH);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = it.color || "#dc2626";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        lines.forEach((ln, idx) => {
+          ctx.fillText(ln, tx, ty - boxH / 2 + padY + lineH * (idx + 0.5));
+        });
+      }
+      ctx.restore();
+    }
+
+    function drawAnnotationsForPage(entry, draftItem) {
+      const w = Math.max(1, Math.round(entry.baseW * zoom));
+      const h = Math.max(1, Math.round(entry.baseH * zoom));
+      const dpr = Math.min(window.devicePixelRatio || 1.5, 2);
+      const c = entry.annoCanvas;
+      const targetPW = Math.floor(w * dpr);
+      const targetPH = Math.floor(h * dpr);
+      if (c.width !== targetPW || c.height !== targetPH) {
+        c.width = targetPW;
+        c.height = targetPH;
+      }
+      const ctx = c.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const list = annotations[entry.num] || [];
+      for (const it of list) drawSingleItem(ctx, it, w, h);
+      if (draftItem) drawSingleItem(ctx, draftItem, w, h);
+    }
+
+    function redrawAllAnnotations() {
+      for (const entry of pageEntries) drawAnnotationsForPage(entry, null);
+      syncPeekButtons();
+    }
+
     function applyLayoutForZoom(z) {
       stage.style.width = Math.round(baseViewportW * z) + "px";
       stage.style.paddingTop = Math.round(BASE_PAD_TOP * z) + "px";
       stage.style.paddingBottom = Math.round(36 * z) + "px";
       stage.style.gap = Math.round(BASE_GAP * z) + "px";
       for (const item of pageEntries) {
-        item.canvas.style.width = Math.round(item.baseW * z) + "px";
-        item.canvas.style.height = Math.round(item.baseH * z) + "px";
+        const w = Math.round(item.baseW * z) + "px";
+        const h = Math.round(item.baseH * z) + "px";
+        item.wrap.style.width = w;
+        item.wrap.style.height = h;
       }
+      redrawAllAnnotations();
     }
 
-    // Crisp offscreen swap render (zero blank white flash!)
     async function sharpenPages(targetZoom) {
       const myToken = ++renderToken;
       const dpr = Math.min(window.devicePixelRatio || 1.5, 2.25);
-      // Prioritize pages currently near the viewport first
       const vTop = scroller.scrollTop - 400;
       const vBot = scroller.scrollTop + scroller.clientHeight + 400;
       const ordered = [...pageEntries].sort((a, b) => {
-        const aTop = a.canvas.offsetTop;
-        const aBot = aTop + a.canvas.offsetHeight;
-        const bTop = b.canvas.offsetTop;
-        const bBot = bTop + b.canvas.offsetHeight;
+        const aTop = a.wrap.offsetTop;
+        const aBot = aTop + a.wrap.offsetHeight;
+        const bTop = b.wrap.offsetTop;
+        const bBot = bTop + b.wrap.offsetHeight;
         const aVis = aBot >= vTop && aTop <= vBot ? 0 : 1;
         const bVis = bBot >= vTop && bTop <= vBot ? 0 : 1;
         return aVis - bVis || a.num - b.num;
@@ -258,7 +638,6 @@
         const pixelW = Math.max(1, Math.floor(viewport.width * dpr));
         const pixelH = Math.max(1, Math.floor(viewport.height * dpr));
 
-        // Render to an offscreen canvas first so existing page remains 100% visible
         const off = document.createElement("canvas");
         off.width = pixelW;
         off.height = pixelH;
@@ -276,7 +655,7 @@
         item.renderedZoom = targetZoom;
       }
       if (myToken === renderToken) {
-        infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
+        infoEl.textContent = `${pdf.numPages} ${en ? "p" : "صفحة"} (${Math.round(zoom * 100)}%)`;
       }
     }
 
@@ -285,7 +664,6 @@
       sharpenTimer = setTimeout(() => sharpenPages(zoom), delayMs);
     }
 
-    // Zoom smoothly anchored at exact viewport point (vx, vy)
     function commitZoomAtPoint(nextZoom, vx, vy, anchorContentX, anchorContentY) {
       const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +nextZoom.toFixed(3)));
       const ratio = clamped / zoom;
@@ -298,11 +676,147 @@
 
       scroller.scrollLeft = Math.max(0, Math.round(cx * ratio - vx));
       scroller.scrollTop = Math.max(0, Math.round(cy * ratio - vy));
-      infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(zoom * 100)}%)`;
+      infoEl.textContent = `${pdf.numPages} ${en ? "p" : "صفحة"} (${Math.round(zoom * 100)}%)`;
       scheduleSharpen(120);
     }
 
-    // ===== Heavy, Pinpoint 2-Finger Pinch-to-Zoom + Safe Double-Tap =====
+    // ===== Toolbar & Color Picker UI =====
+    function updateToolUI() {
+      annoBar.querySelectorAll("[data-tool]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tool === activeTool);
+      });
+      scroller.style.touchAction = activeTool === "pan" ? "pan-x pan-y" : "none";
+      scroller.style.cursor = activeTool === "pan" ? "default" : (activeTool === "text" ? "text" : "crosshair");
+
+      let palette = [];
+      let curCol = "";
+      let onPick = null;
+      let hint = "";
+
+      if (activeTool === "pan") {
+        hint = en ? "Scroll & pinch-zoom · Tap any Hide Box to peek" : "تصفح وتكبير بالصباعين · اضغط على أي مربع إخفاء لكشفه";
+      } else if (activeTool === "highlight") {
+        palette = HL_COLORS; curCol = hlColor; onPick = (c) => { hlColor = c; updateToolUI(); };
+        hint = en ? "Drag over text to highlight" : "اسحب فوق السطر لعمل هايلايت شفاف";
+      } else if (activeTool === "pen") {
+        palette = PEN_COLORS; curCol = penColor; onPick = (c) => { penColor = c; updateToolUI(); };
+        hint = en ? "Draw or write freely on the page" : "اكتب أو ارسم بحرية على الصفحة";
+      } else if (activeTool === "text") {
+        palette = PEN_COLORS; curCol = penColor; onPick = (c) => { penColor = c; updateToolUI(); };
+        hint = en ? "Tap anywhere on a page to place a text note" : "اضغط في أي مكان بالصفحة لكتابة ملاحظة نصية";
+      } else if (activeTool === "hide") {
+        palette = HIDE_COLORS; curCol = hideColor; onPick = (c) => { hideColor = c; updateToolUI(); };
+        hint = en ? "Drag a box over text to hide it for memorization" : "اسحب مربعاً فوق النص لإخفائه للحفظ (اضغط عليه في وضع القراءة لكشفه)";
+      } else if (activeTool === "eraser") {
+        hint = en ? "Tap or drag over any mark/box to erase it" : "اضغط أو امسح فوق أي تظليل أو خط أو مربع لحذفه";
+      }
+
+      colorsWrap.innerHTML = "";
+      palette.forEach((col) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "mfv-color-dot" + (col === curCol ? " active" : "");
+        dot.style.background = col;
+        dot.onclick = () => onPick(col);
+        colorsWrap.appendChild(dot);
+      });
+      hintEl.textContent = hint;
+    }
+
+    toggleToolsBtn.onclick = () => {
+      toolsBarOpen = !toolsBarOpen;
+      annoBar.style.display = toolsBarOpen ? "flex" : "none";
+      toggleToolsBtn.classList.toggle("active", toolsBarOpen);
+      if (!toolsBarOpen) {
+        activeTool = "pan";
+        updateToolUI();
+      }
+    };
+
+    const toggleRevealAll = () => {
+      revealAllHidden = !revealAllHidden;
+      if (!revealAllHidden) peekedIds.clear();
+      redrawAllAnnotations();
+    };
+    peekAllBtn.onclick = toggleRevealAll;
+    if (fsPeekBtn) fsPeekBtn.onclick = toggleRevealAll;
+
+    annoBar.querySelectorAll("[data-tool]").forEach((b) => {
+      b.onclick = () => {
+        activeTool = b.dataset.tool;
+        updateToolUI();
+      };
+    });
+
+    annoBar.querySelector("#mfv-undo").onclick = () => {
+      const last = historyStack.pop();
+      if (!last) return;
+      const list = annotations[last.pageNum];
+      if (Array.isArray(list)) {
+        const i = list.findIndex((x) => x.id === last.id);
+        if (i >= 0) list.splice(i, 1);
+      }
+      saveAnnotations(proxyUrl, annotations);
+      redrawAllAnnotations();
+    };
+
+    annoBar.querySelector("#mfv-clear-all").onclick = () => {
+      const ok = confirm(en ? "Delete all highlights, notes, and hide boxes on this file?" : "هل تريد مسح كل التظليلات والملاحظات ومربعات الحفظ على هذا الملف؟");
+      if (!ok) return;
+      Object.keys(annotations).forEach((k) => delete annotations[k]);
+      historyStack.length = 0;
+      peekedIds.clear();
+      saveAnnotations(proxyUrl, annotations);
+      redrawAllAnnotations();
+    };
+
+    // ===== Helper: Hit-test & Coordinate Conversion on Pages =====
+    function findEntryAtClient(cx, cy) {
+      for (const entry of pageEntries) {
+        const r = entry.wrap.getBoundingClientRect();
+        if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+          const nx = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
+          const ny = Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)));
+          return { entry, nx, ny };
+        }
+      }
+      return null;
+    }
+
+    function hitTestItem(it, nx, ny) {
+      if (it.type === "hide") {
+        const minX = Math.min(it.x1, it.x2), maxX = Math.max(it.x1, it.x2);
+        const minY = Math.min(it.y1, it.y2), maxY = Math.max(it.y1, it.y2);
+        return nx >= minX && nx <= maxX && ny >= minY && ny <= maxY;
+      }
+      if (it.type === "text") {
+        return Math.abs(nx - it.x) < 0.14 && Math.abs(ny - it.y) < 0.045;
+      }
+      if (it.type === "pen" || it.type === "highlight") {
+        const tol = it.type === "highlight" ? 0.032 : 0.022;
+        for (const pt of it.pts || []) {
+          if (Math.hypot(pt[0] - nx, pt[1] - ny) < tol) return true;
+        }
+      }
+      return false;
+    }
+
+    function eraseAt(entry, nx, ny) {
+      const list = annotations[entry.num];
+      if (!Array.isArray(list) || !list.length) return;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (hitTestItem(list[i], nx, ny)) {
+          list.splice(i, 1);
+          saveAnnotations(proxyUrl, annotations);
+          drawAnnotationsForPage(entry, null);
+          syncPeekButtons();
+          return;
+        }
+      }
+    }
+
+    // ===== Unified Pointer Drawing (Mouse + Touch) + Heavy 2-Finger Pinch-Zoom =====
+    let activeDraw = null; // { entry, item }
     let pinching = false;
     let pinchCommitted = false;
     let startDist = 1;
@@ -313,7 +827,6 @@
     let lastMidY = 0;
     let liveTargetZoom = 1;
 
-    // Strict stationary tap tracking (scrolling NEVER triggers double-tap!)
     let tapStartX = 0;
     let tapStartY = 0;
     let tapStartTime = 0;
@@ -327,17 +840,165 @@
       const rect = scroller.getBoundingClientRect();
       const t0 = touches[0];
       const t1 = touches[1];
-      const dx = t1.clientX - t0.clientX;
-      const dy = t1.clientY - t0.clientY;
       return {
-        dist: Math.hypot(dx, dy) || 1,
+        dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1,
         midX: (t0.clientX + t1.clientX) / 2 - rect.left,
         midY: (t0.clientY + t1.clientY) / 2 - rect.top
       };
     }
 
+    function beginDrawAt(cx, cy) {
+      const hit = findEntryAtClient(cx, cy);
+      if (!hit) return;
+      const { entry, nx, ny } = hit;
+
+      if (activeTool === "eraser") {
+        activeDraw = { entry, erasing: true };
+        eraseAt(entry, nx, ny);
+        return;
+      }
+
+      if (activeTool === "text") {
+        const list = annotations[entry.num] || [];
+        const existingIdx = list.findIndex((it) => it.type === "text" && hitTestItem(it, nx, ny));
+        if (existingIdx >= 0) {
+          const ex = list[existingIdx];
+          promptTextNoteModal(
+            ex.text,
+            (val) => {
+              ex.text = val;
+              ex.color = penColor;
+              saveAnnotations(proxyUrl, annotations);
+              drawAnnotationsForPage(entry, null);
+            },
+            () => {
+              list.splice(existingIdx, 1);
+              saveAnnotations(proxyUrl, annotations);
+              drawAnnotationsForPage(entry, null);
+            }
+          );
+        } else {
+          promptTextNoteModal("", (val) => {
+            const id = "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+            if (!annotations[entry.num]) annotations[entry.num] = [];
+            annotations[entry.num].push({ id, type: "text", x: nx, y: ny, text: val, color: penColor, size: 0.036 });
+            historyStack.push({ pageNum: entry.num, id });
+            saveAnnotations(proxyUrl, annotations);
+            drawAnnotationsForPage(entry, null);
+          });
+        }
+        return;
+      }
+
+      const id = "a_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      if (activeTool === "pen" || activeTool === "highlight") {
+        const item = {
+          id,
+          type: activeTool,
+          color: activeTool === "highlight" ? hlColor : penColor,
+          width: activeTool === "highlight" ? 0.032 : 0.0048,
+          pts: [[nx, ny]]
+        };
+        activeDraw = { entry, item };
+        drawAnnotationsForPage(entry, item);
+      } else if (activeTool === "hide") {
+        const item = { id, type: "hide", color: hideColor, x1: nx, y1: ny, x2: nx, y2: ny };
+        activeDraw = { entry, item };
+        drawAnnotationsForPage(entry, item);
+      }
+    }
+
+    function moveDrawAt(cx, cy) {
+      if (!activeDraw) return;
+      const { entry, item, erasing } = activeDraw;
+      const r = entry.wrap.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
+      const ny = Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)));
+
+      if (erasing) {
+        eraseAt(entry, nx, ny);
+        return;
+      }
+      if (item.type === "pen" || item.type === "highlight") {
+        const last = item.pts[item.pts.length - 1];
+        if (Math.hypot(nx - last[0], ny - last[1]) > 0.003) {
+          item.pts.push([nx, ny]);
+          drawAnnotationsForPage(entry, item);
+        }
+      } else if (item.type === "hide") {
+        item.x2 = nx;
+        item.y2 = ny;
+        drawAnnotationsForPage(entry, item);
+      }
+    }
+
+    function endDraw() {
+      if (!activeDraw) return;
+      const { entry, item, erasing } = activeDraw;
+      activeDraw = null;
+      if (erasing || !item) return;
+
+      if (item.type === "hide") {
+        if (Math.abs(item.x2 - item.x1) < 0.02 || Math.abs(item.y2 - item.y1) < 0.012) {
+          drawAnnotationsForPage(entry, null);
+          return;
+        }
+      }
+      if (!annotations[entry.num]) annotations[entry.num] = [];
+      annotations[entry.num].push(item);
+      historyStack.push({ pageNum: entry.num, id: item.id });
+      saveAnnotations(proxyUrl, annotations);
+      drawAnnotationsForPage(entry, null);
+      syncPeekButtons();
+    }
+
+    function handlePanSingleTap(cx, cy) {
+      const hit = findEntryAtClient(cx, cy);
+      if (!hit) return false;
+      const list = annotations[hit.entry.num] || [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const it = list[i];
+        if (it.type === "hide" && hitTestItem(it, hit.nx, hit.ny)) {
+          if (peekedIds.has(it.id)) peekedIds.delete(it.id);
+          else peekedIds.add(it.id);
+          if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+          drawAnnotationsForPage(hit.entry, null);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Mouse events for Desktop drawing & clicking hide-boxes
+    let mouseDown = false;
+    scroller.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (activeTool === "pan") {
+        handlePanSingleTap(e.clientX, e.clientY);
+        return;
+      }
+      mouseDown = true;
+      e.preventDefault();
+      beginDrawAt(e.clientX, e.clientY);
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!mouseDown || !activeDraw) return;
+      moveDrawAt(e.clientX, e.clientY);
+    });
+    window.addEventListener("mouseup", () => {
+      if (!mouseDown) return;
+      mouseDown = false;
+      endDraw();
+    });
+
+    // Touch events (2-finger Pinch-Zoom ALWAYS works; 1-finger draws when tool active, or pans/peeks in pan mode)
     scroller.addEventListener("touchstart", (e) => {
       if (e.touches.length === 2) {
+        if (activeDraw) {
+          const entry = activeDraw.entry;
+          activeDraw = null;
+          drawAnnotationsForPage(entry, null);
+        }
         multiTouchActive = true;
         tapMoved = true;
         prevTapTime = 0;
@@ -359,17 +1020,20 @@
         tapStartX = e.touches[0].clientX;
         tapStartY = e.touches[0].clientY;
         tapStartTime = Date.now();
+        if (activeTool !== "pan") {
+          e.preventDefault();
+          beginDrawAt(tapStartX, tapStartY);
+        }
       } else if (e.touches.length > 2) {
         multiTouchActive = true;
         tapMoved = true;
       }
-    }, { passive: true });
+    }, { passive: false });
 
     scroller.addEventListener("touchmove", (e) => {
       if (pinching && e.touches.length === 2) {
         e.preventDefault();
         const m = getTouchMetrics(e.touches);
-        // 12px deadzone so accidental 2-finger rests never jitter zoom
         if (!pinchCommitted && Math.abs(m.dist - startDist) < 12) return;
         pinchCommitted = true;
 
@@ -380,21 +1044,29 @@
         lastMidX = m.midX;
         lastMidY = m.midY;
 
-        // Exact focal-point pinning: the word under your 2 fingers never drifts!
         const tx = lastMidX + scroller.scrollLeft - anchorX * scale;
         const ty = lastMidY + scroller.scrollTop - anchorY * scale;
         stage.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
-        infoEl.textContent = `${pdf.numPages} صفحة (${Math.round(liveTargetZoom * 100)}%)`;
-      } else if (e.touches.length === 1 && !tapMoved) {
-        const dx = e.touches[0].clientX - tapStartX;
-        const dy = e.touches[0].clientY - tapStartY;
-        if (Math.hypot(dx, dy) > 10) {
-          tapMoved = true;
+        infoEl.textContent = `${pdf.numPages} ${en ? "p" : "صفحة"} (${Math.round(liveTargetZoom * 100)}%)`;
+      } else if (e.touches.length === 1) {
+        if (activeDraw && activeTool !== "pan") {
+          e.preventDefault();
+          moveDrawAt(e.touches[0].clientX, e.touches[0].clientY);
+          return;
+        }
+        if (!tapMoved) {
+          const dx = e.touches[0].clientX - tapStartX;
+          const dy = e.touches[0].clientY - tapStartY;
+          if (Math.hypot(dx, dy) > 10) tapMoved = true;
         }
       }
     }, { passive: false });
 
     function finishTouch(e) {
+      if (activeDraw && e.touches.length === 0) {
+        endDraw();
+        return;
+      }
       if (pinching && e.touches.length < 2) {
         pinching = false;
         if (pinchCommitted) {
@@ -406,19 +1078,23 @@
         return;
       }
 
-      if (e.touches.length === 0 && !multiTouchActive && !tapMoved) {
+      if (e.touches.length === 0 && !multiTouchActive && !tapMoved && activeTool === "pan") {
         const now = Date.now();
         const dt = now - tapStartTime;
         if (dt < 240) {
+          // 1) First check if user tapped a Hide Box to peek/reveal it!
+          if (handlePanSingleTap(tapStartX, tapStartY)) {
+            prevTapTime = 0;
+            return;
+          }
+          // 2) Otherwise check stationary double-tap zoom
           const distFromPrev = Math.hypot(tapStartX - prevTapX, tapStartY - prevTapY);
           if (now - prevTapTime < 280 && distFromPrev < 32) {
             prevTapTime = 0;
             const rect = scroller.getBoundingClientRect();
-            const vx = tapStartX - rect.left;
-            const vy = tapStartY - rect.top;
             const nextZ = zoom > 1.25 ? 1.0 : 2.0;
             if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
-            commitZoomAtPoint(nextZ, vx, vy);
+            commitZoomAtPoint(nextZ, tapStartX - rect.left, tapStartY - rect.top);
           } else {
             prevTapTime = now;
             prevTapX = tapStartX;
@@ -442,48 +1118,86 @@
       commitZoomAtPoint(1.0, scroller.clientWidth / 2, scroller.clientHeight / 2);
     };
 
+    updateToolUI();
     applyLayoutForZoom(1.0);
     await sharpenPages(1.0);
   }
 
   async function openInAppViewer(proxyUrl, title) {
+    injectViewerStyles();
     const prev = document.getElementById("muc-file-viewer-modal");
     if (prev) prev.remove();
 
-    const safeTitle = String(title || "ملف المقرر").replace(/</g, "&lt;");
+    const en = isEn();
+    const safeTitle = String(title || (en ? "Course File" : "ملف المقرر")).replace(/</g, "&lt;");
     const modal = document.createElement("div");
     modal.id = "muc-file-viewer-modal";
-    modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.96);display:flex;flex-direction:column;backdrop-filter:blur(4px);animation:mucViewerFade .18s ease-out;";
+    modal.style.cssText =
+      "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.97);display:flex;flex-direction:column;backdrop-filter:blur(4px);animation:mucViewerFade .18s ease-out;";
     modal.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,0.12);flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          <button id="mfv-close" type="button" style="background:#334155;color:#fff;border:none;width:34px;height:34px;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer;">✕</button>
+      <!-- Floating Exit Full-Screen HUD -->
+      <div class="mfv-fs-hud">
+        <button id="mfv-fs-exit" type="button" class="mfv-fs-pill">✕ ${en ? "Exit Fullscreen" : "خروج من ملء الشاشة"}</button>
+        <button id="mfv-fs-peek" type="button" class="mfv-fs-pill" style="display:none;">👁 ${en ? "Reveal" : "كشف"}</button>
+      </div>
+
+      <div class="mfv-top-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,0.12);flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+          <button id="mfv-close" type="button" style="background:#334155;color:#fff;border:none;width:34px;height:34px;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>
           <div style="min-width:0;">
-            <div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw;">${safeTitle}</div>
-            <div id="mfv-status" style="font-size:11.5px;color:#94a3b8;">جاري التحميل...</div>
+            <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw;">${safeTitle}</div>
+            <div id="mfv-status" style="font-size:11px;color:#94a3b8;">${en ? "Loading..." : "جاري التحميل..."}</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <a id="mfv-download" href="${proxyUrl}?dl=1" download style="background:#16a34a;color:#fff;text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12.5px;font-weight:700;">⬇ تحميل</a>
-          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12.5px;font-weight:700;">↗ فتح خارجي</a>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button id="mfv-desktop-study" type="button" style="display:none;background:#981829;color:#fff;border:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">✏️ ${en ? "Annotate" : "تظليل وكتابة"}</button>
+          <button id="mfv-fullscreen-btn" type="button" title="${en ? "Full Screen" : "ملء الشاشة"}" style="background:#1e293b;color:#f8fafc;border:1px solid rgba(255,255,255,0.18);padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">⛶ ${en ? "Full" : "ملء الشاشة"}</button>
+          <a id="mfv-download" href="${proxyUrl}?dl=1" download style="background:#16a34a;color:#fff;text-decoration:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;">⬇ ${en ? "Save" : "تحميل"}</a>
+          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);text-decoration:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;">↗ ${en ? "Open" : "خارجي"}</a>
         </div>
       </div>
       <div id="mfv-body" style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#1e293b;">
-        <div style="color:#e2e8f0;font-weight:700;font-size:14px;">⏳ جاري تجهيز الملف وحفظه للأوفلاين...</div>
+        <div style="color:#e2e8f0;font-weight:700;font-size:14px;">⏳ ${en ? "Preparing file & saving offline..." : "جاري تجهيز الملف وحفظه للأوفلاين..."}</div>
       </div>
     `;
     document.body.appendChild(modal);
 
     let blobUrl = null;
+    const exitFs = () => {
+      modal.classList.remove("mfv-fullscreen");
+      if (document.fullscreenElement) {
+        try { document.exitFullscreen().catch(() => {}); } catch {}
+      }
+    };
+    const enterFs = () => {
+      modal.classList.add("mfv-fullscreen");
+      if (modal.requestFullscreen) {
+        try { modal.requestFullscreen().catch(() => {}); } catch {}
+      }
+    };
     const cleanup = () => {
+      exitFs();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
       modal.remove();
     };
     modal.querySelector("#mfv-close").onclick = cleanup;
+    modal.querySelector("#mfv-fullscreen-btn").onclick = enterFs;
+    modal.querySelector("#mfv-fs-exit").onclick = exitFs;
+
+    const onEsc = (e) => {
+      if (e.key === "Escape" && modal.classList.contains("mfv-fullscreen")) exitFs();
+    };
+    document.addEventListener("keydown", onEsc);
+    const origRemove = modal.remove.bind(modal);
+    modal.remove = () => {
+      document.removeEventListener("keydown", onEsc);
+      origRemove();
+    };
 
     const statusEl = modal.querySelector("#mfv-status");
     const bodyEl = modal.querySelector("#mfv-body");
     const dlLink = modal.querySelector("#mfv-download");
+    const deskStudyBtn = modal.querySelector("#mfv-desktop-study");
 
     try {
       let res = null;
@@ -497,7 +1211,7 @@
 
       if (!res) {
         res = await fetch(proxyUrl);
-        if (!res.ok) throw new Error("تعذر تحميل الملف (" + res.status + ")");
+        if (!res.ok) throw new Error((en ? "Failed to load file (" : "تعذر تحميل الملف (") + res.status + ")");
         if ("caches" in window) {
           const cache = await caches.open(OFFLINE_CACHE);
           await cache.put(proxyUrl, res.clone());
@@ -514,33 +1228,39 @@
       dlLink.download = cleanFileName(title, ct.includes("pdf") ? ".pdf" : "");
 
       statusEl.innerHTML = fromCache
-        ? '<span style="color:#4ade80;font-weight:700;">✓ مفتوح من ذاكرة الجهاز (يعمل أوفلاين بدون إنترنت)</span>'
-        : '<span style="color:#38bdf8;font-weight:700;">✓ تم الحفظ على جهازك — يمكنك فتحه أوفلاين لاحقاً</span>';
+        ? `<span style="color:#4ade80;font-weight:700;">✓ ${en ? "Opened from device (Offline)" : "مفتوح من ذاكرة الجهاز (أوفلاين)"}</span>`
+        : `<span style="color:#38bdf8;font-weight:700;">✓ ${en ? "Saved on device for offline study" : "تم الحفظ على جهازك للأوفلاين"}</span>`;
 
       if (ct.includes("image/")) {
         bodyEl.innerHTML = `<img src="${blobUrl}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;" />`;
       } else if (ct.includes("pdf") || proxyUrl.toLowerCase().endsWith(".pdf")) {
-        if (isMobileDevice()) {
-          await renderPdfOnMobile(buf, bodyEl);
+        if (isMobileDevice() || hasAnyAnnotations(proxyUrl)) {
+          await renderInteractivePdf(buf, bodyEl, modal, proxyUrl, false);
         } else {
           bodyEl.innerHTML = `<iframe src="${blobUrl}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`;
+          deskStudyBtn.style.display = "inline-flex";
+          deskStudyBtn.onclick = async () => {
+            deskStudyBtn.style.display = "none";
+            bodyEl.innerHTML = `<div style="color:#e2e8f0;font-weight:700;">⏳ ${en ? "Opening Study Studio..." : "جاري فتح وضع المذاكرة والتظليل..."}</div>`;
+            await renderInteractivePdf(buf, bodyEl, modal, proxyUrl, true);
+          };
         }
       } else {
         bodyEl.innerHTML = `
           <div style="text-align:center;color:#fff;padding:24px;max-width:360px;">
             <div style="font-size:44px;margin-bottom:10px;">📄</div>
-            <div style="font-weight:800;font-size:15px;margin-bottom:8px;">الملف جاهز ومحفوظ أوفلاين على جهازك</div>
-            <p style="font-size:12.5px;color:#cbd5e1;margin-bottom:16px;">اضغط بالأسفل لفتحه أو حفظه على الهاتف.</p>
-            <a href="${blobUrl}" download="${dlLink.download}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;font-weight:800;">⬇ فتح / تحميل الملف</a>
+            <div style="font-weight:800;font-size:15px;margin-bottom:8px;">${en ? "File is saved offline on your device" : "الملف جاهز ومحفوظ أوفلاين على جهازك"}</div>
+            <p style="font-size:12.5px;color:#cbd5e1;margin-bottom:16px;">${en ? "Tap below to open or save it." : "اضغط بالأسفل لفتحه أو حفظه على الهاتف."}</p>
+            <a href="${blobUrl}" download="${dlLink.download}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;font-weight:800;">⬇ ${en ? "Download File" : "فتح / تحميل الملف"}</a>
           </div>`;
       }
     } catch (err) {
-      statusEl.innerHTML = '<span style="color:#f87171;">تعذر فتح الملف</span>';
+      statusEl.innerHTML = `<span style="color:#f87171;">${en ? "Failed to open file" : "تعذر فتح الملف"}</span>`;
       bodyEl.innerHTML = `
         <div style="text-align:center;color:#fecaca;padding:24px;max-width:360px;">
           <div style="font-size:32px;margin-bottom:8px;">⚠️</div>
-          <div style="font-weight:700;margin-bottom:12px;">${navigator.onLine ? err.message : "أنت غير متصل بالإنترنت وهذا الملف أو محرك العرض لم يُحفظ بعد."}</div>
-          <a href="${blobUrl || proxyUrl}" download style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:9px 18px;border-radius:9px;font-weight:700;">⬇ تحميل الملف</a>
+          <div style="font-weight:700;margin-bottom:12px;">${navigator.onLine ? err.message : (en ? "You are offline and this file was not saved yet." : "أنت غير متصل بالإنترنت وهذا الملف لم يُحفظ بعد.")}</div>
+          <a href="${blobUrl || proxyUrl}" download style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:9px 18px;border-radius:9px;font-weight:700;">⬇ ${en ? "Download" : "تحميل الملف"}</a>
         </div>`;
     }
   }

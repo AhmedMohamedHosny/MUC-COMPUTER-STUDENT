@@ -1313,7 +1313,6 @@ function renderCourses() {
     </main>
   `;
   const root = mountShell("courses", html);
-  if (window.MUC_OFFLINE_BATCH) window.MUC_OFFLINE_BATCH.mountCourseOfflineBar(document.getElementById("cd-offline-pack-slot"), course.materials || []);
   bindCourseOverviewControls(root, renderCourses);
 }
 
@@ -1447,12 +1446,13 @@ function renderCourseDetail() {
       const secTitle = localizeSectionTitle(sec);
       return `
         <section class="course-sec-card">
-          <button type="button" class="acc-head" data-acc="${esc(sec.id)}">
+          <button type="button" class="acc-head" data-acc="${esc(sec.id)}" aria-expanded="${!isCollapsed}">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <span class="acc-chevron ${isCollapsed ? "collapsed" : ""}">▾</span>
               <h2 class="acc-title">${esc(secTitle)}</h2>
             </div>
-            <span class="count-pill">${items.length}</span>
+            <span class="acc-arrow-pill ${isCollapsed ? "collapsed" : ""}" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
           </button>
           ${isCollapsed ? "" : `
             <div class="acc-body">
@@ -1500,7 +1500,6 @@ function renderCourseDetail() {
       <section class="course-sec-card">
         <div class="acc-head static-head">
           <h2 class="acc-title">${esc(sec ? localizeSectionTitle(sec) : "")}</h2>
-          <span class="count-pill">${items.length}</span>
         </div>
         <div class="acc-body">
           ${sec && sec.sectionType === "quizzes"
@@ -1576,6 +1575,7 @@ function renderCourseDetail() {
   `;
 
   const root = mountShell("courses", html);
+  if (window.MUC_OFFLINE_BATCH) window.MUC_OFFLINE_BATCH.mountCourseOfflineBar(document.getElementById("cd-offline-pack-slot"), course.materials || []);
 
   const goCourses = () => { courseDrawerOpen = false; navigate("courses"); };
   const b1 = document.getElementById("cd-back-side");
