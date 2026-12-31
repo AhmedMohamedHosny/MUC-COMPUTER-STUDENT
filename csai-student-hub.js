@@ -1474,14 +1474,29 @@ function renderCourseDetail() {
         <div class="acc-body">
           ${manual.length === 0 && quizExtra.length === 0 ? `<p class="t-sub acc-empty">${t("noGradesYet")}</p>` : `
             <div class="list-card" style="border:none;box-shadow:none;">
-              ${manual.map((g) => `
+              ${manual.map((g) => {
+                const isPending = g.status === "pending" || (!g.value && g.status !== "absent");
+                const isAbsent = g.status === "absent" || /^absent$/i.test(String(g.value || ""));
+                const isBonus = g.status === "bonus";
+                const subLbl = isPending
+                  ? (lang === "en" ? (g.max ? `Max mark: ${g.max} · Will be posted soon` : "Will be posted soon") : (g.max ? `الدرجة العظمى: ${g.max} · ستُعلن قريباً` : "سيتم رصد الدرجة قريباً"))
+                  : t("gradesReport");
+                const valHtml = isPending
+                  ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap;">⏳ ${lang === "en" ? "Pending · Soon" : "قيد الرصد · قريباً"}</span>`
+                  : isAbsent
+                    ? `<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;">${lang === "en" ? "Absent" : "غائب"}</span>`
+                    : isBonus
+                      ? `<span style="background:#dcfce7;color:#166534;border:1px solid #86efac;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:800;direction:ltr;">${esc(g.value)}</span>`
+                      : `<span class="t-title" style="direction:ltr;">${esc(g.value)}</span>`;
+                return `
                 <div class="list-row static">
                   <div class="row-main">
                     <span class="row-line-1">${esc(g.label)}</span>
-                    <span class="row-line-2">${t("gradesReport")}</span>
+                    <span class="row-line-2">${subLbl}</span>
                   </div>
-                  <span class="t-title">${esc(g.value)}</span>
-                </div>`).join("")}
+                  ${valHtml}
+                </div>`;
+              }).join("")}
               ${quizExtra.map((q) => `
                 <div class="list-row static">
                   <div class="row-main">
@@ -2187,8 +2202,20 @@ function renderGrades() {
                 <span class="status-chip">${esc(c.courseCode)}</span>
               </div>
               ${manual.length === 0 && extra.length === 0 ? `<p class="t-sub">${t("noGradesYet")}</p>` :
-                `${manual.map((g) => `<div class="kv-row"><span class="t-sub">${esc(g.label)}</span><span>${esc(g.value)}</span></div>`).join("")}
-                 ${extra.map((q) => `<div class="kv-row"><span class="t-sub">${esc(q.title)}</span><span>${q.submission.showScore ? `${q.submission.score} / ${q.submission.totalMarks}` : t("pendingGrade")}</span></div>`).join("")}`}
+                `${manual.map((g) => {
+                  const isPending = g.status === "pending" || (!g.value && g.status !== "absent");
+                  const isAbsent = g.status === "absent" || /^absent$/i.test(String(g.value || ""));
+                  const isBonus = g.status === "bonus";
+                  const badge = isPending
+                    ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap;">⏳ ${lang === "en" ? "Pending · Soon" : "قيد الرصد · قريباً"}</span>`
+                    : isAbsent
+                      ? `<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;">${lang === "en" ? "Absent" : "غائب"}</span>`
+                      : isBonus
+                        ? `<span style="background:#dcfce7;color:#166534;border:1px solid #86efac;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;direction:ltr;">${esc(g.value)}</span>`
+                        : `<span style="font-weight:800;direction:ltr;">${esc(g.value)}</span>`;
+                  return `<div class="kv-row"><span class="t-sub">${esc(g.label)}${isPending && g.max ? ` <small style="opacity:.75;">(${lang === "en" ? "Max" : "من"} ${g.max})</small>` : ""}</span>${badge}</div>`;
+                }).join("")}
+                 ${extra.map((q) => `<div class="kv-row"><span class="t-sub">${esc(q.title)}</span><span>${q.submission.showScore ? `<strong style="direction:ltr;">${q.submission.score} / ${q.submission.totalMarks}</strong>` : `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;">⏳ ${t("pendingGrade")}</span>`}</span></div>`).join("")}`}
             </div>`;
         }).join("")}
       </section>
