@@ -1926,8 +1926,12 @@ async function syncPendingOfflineTickets(isManual = false) {
         if (res.ok && data.ok) {
           if (data.status === "queued_for_doctor") queuedForDocCnt++;
           else recordedCnt++;
-        } else if (res.status === 400 || res.status === 403) {
+        } else if (res.status === 403) {
           lastErr = data.error || "";
+        } else if (res.status === 400) {
+          lastErr = data.error || "";
+          // Only drop if token/PIN is explicitly expired; keep on temporary mismatch so user sees clear retry
+          if (/??? ????|?????/.test(lastErr)) { /* drop invalid */ } else { remaining.push(tkt); }
         } else {
           remaining.push(tkt);
         }
@@ -1972,6 +1976,10 @@ async function syncPendingOfflineTickets(isManual = false) {
     }
   } finally {
     _syncingOfflineTkts = false;
+    const b1 = document.getElementById("muc-off-sync-btn");
+    if (b1) { b1.disabled = false; b1.textContent = lang === "en" ? "?? Upload Now" : "?? ??? ????? ????"; }
+    const b2 = document.getElementById("att-off-upload-now");
+    if (b2) { b2.disabled = false; b2.textContent = lang === "en" ? "?? Upload & Confirm Attendance Now" : "?? ??? ??????? ????? ????"; }
   }
 }
 
