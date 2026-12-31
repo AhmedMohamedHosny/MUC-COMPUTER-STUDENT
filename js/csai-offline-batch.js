@@ -50,33 +50,47 @@
     return out;
   }
 
+  function fileIdKey(urlOrPath) {
+    const m = String(urlOrPath || "").match(/\/files\/([dw])\/([^/?#]+)/i);
+    return m ? `/files/${m[1].toLowerCase()}/${decodeURIComponent(m[2])}` : String(urlOrPath || "");
+  }
+
   async function getCachedPathSet() {
     if (!("caches" in window)) return new Set();
     try {
       const cache = await caches.open(OFFLINE_CACHE);
       const keys = await cache.keys();
-      return new Set(keys.map((r) => new URL(r.url).pathname));
+      const s = new Set();
+      for (const r of keys) {
+        const pn = new URL(r.url).pathname;
+        s.add(pn);
+        s.add(fileIdKey(pn));
+      }
+      return s;
     } catch {
       return new Set();
     }
   }
 
   function markLinkBadges(cachedSet) {
+    if (typeof window.MUC_FILE_VIEWER_SYNC === "function") {
+      window.MUC_FILE_VIEWER_SYNC();
+    }
     document.querySelectorAll("a[href]").forEach((a) => {
       if (a.closest("#muc-file-viewer-modal") || a.classList.contains("mat-main-link") || a.classList.contains("cs-sub-link")) return;
       const _mr = a.closest(".mat-row");
       if (_mr && _mr.querySelector(".muc-off-badge")) return;
       const href = a.dataset.mucProxy || a.getAttribute("href") || "";
       if (!href.startsWith("/files/")) return;
-      if (!cachedSet.has(href)) return;
-      const existing = a.parentElement && a.parentElement.querySelector(".muc-off-badge[data-for='" + CSS.escape(href) + "']");
-      if (!existing && a.parentElement) {
+      if (!cachedSet.has(href) && !cachedSet.has(fileIdKey(href))) return;
+      const targetParent = _mr ? _mr.querySelector(".mat-actions") : a.parentElement;
+      if (targetParent && !targetParent.querySelector(".muc-off-badge")) {
         const badge = document.createElement("span");
         badge.className = "muc-off-badge";
         badge.dataset.for = href;
-        badge.textContent = "✓ أوفلاين";
-        badge.style.cssText = "background:#dcfce7;color:#166534;border:1px solid #86efac;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;";
-        a.parentElement.insertBefore(badge, a);
+        badge.textContent = isEn() ? "✓ Offline" : "✓ أوفلاين";
+        badge.style.cssText = "background:#dcfce7;color:#166534;border:1px solid #86efac;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;display:inline-flex;align-items:center;";
+        targetParent.insertBefore(badge, targetParent.firstChild);
       }
     });
   }
@@ -114,7 +128,7 @@
 
     async function renderBar() {
       const cachedSet = await getCachedPathSet();
-      const missing = files.filter((f) => !cachedSet.has(f.url));
+      const missing = files.filter((f) => !cachedSet.has(f.url) && !cachedSet.has(fileIdKey(f.url)));
       const savedCount = files.length - missing.length;
       const allDone = missing.length === 0;
 
@@ -161,7 +175,7 @@
       btn.onclick = async () => {
         if (busy) return;
         const freshSet = await getCachedPathSet();
-        const toDownload = files.filter((f) => !freshSet.has(f.url));
+        const toDownload = files.filter((f) => !freshSet.has(f.url) && !freshSet.has(fileIdKey(f.url)));
 
         if (toDownload.length === 0) {
           notify(
@@ -208,7 +222,7 @@
               const res = await fetch(item.url);
               if (!res.ok) throw new Error("HTTP " + res.status);
               await cache.put(item.url, res.clone());
-              freshSet.add(item.url);
+              freshSet.add(item.url); freshSet.add(fileIdKey(item.url));
               okCnt++;
             } catch {
               failCnt++;

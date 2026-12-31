@@ -1,3 +1,44 @@
+
+// MUC_CLEAN_CONFIRM_V101: Sleek In-App Confirmation Dialog (Zero ugly browser "يعرض موقع..." popups!)
+window.mucConfirm = function ({ title = "", message = "", confirmText = "", cancelText = "", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const prev = document.getElementById("muc-clean-confirm-ov");
+    if (prev) prev.remove();
+    const isEn = (document.documentElement.lang || localStorage.getItem("muc_lang") || "ar").toLowerCase().startsWith("en");
+    const isDark = document.body.classList.contains("dark") || localStorage.getItem("muc_theme") === "dark";
+    const cardBg = isDark ? "#1e293b" : "#ffffff";
+    const cardCol = isDark ? "#f8fafc" : "#0f172a";
+    const subCol = isDark ? "#94a3b8" : "#475569";
+    const brdCol = isDark ? "#334155" : "#e2e8f0";
+    const cancelBg = isDark ? "#334155" : "#f1f5f9";
+    const okBg = danger ? "#dc2626" : "#8b1a2b";
+
+    const ov = document.createElement("div");
+    ov.id = "muc-clean-confirm-ov";
+    ov.dir = isEn ? "ltr" : "rtl";
+    ov.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;animation:fadeIn .15s ease;";
+    ov.innerHTML = `
+      <div style="width:100%;max-width:360px;background:${cardBg};color:${cardCol};border:1px solid ${brdCol};border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.4);font-family:inherit;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <div style="width:36px;height:36px;border-radius:12px;background:${danger ? "rgba(220,38,38,0.14)" : "rgba(139,26,43,0.14)"};color:${okBg};display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">
+            ${danger ? "⚠️" : "✓"}
+          </div>
+          <div style="font-size:15.5px;font-weight:800;line-height:1.3;">${String(title || (isEn ? "Confirm Action" : "تأكيد الإجراء")).replace(/</g, "&lt;")}</div>
+        </div>
+        <p style="margin:0 0 18px;font-size:13.5px;color:${subCol};line-height:1.65;">${String(message || "").replace(/</g, "&lt;")}</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+          <button id="mcc-cancel" type="button" style="background:${cancelBg};color:${cardCol};border:1px solid ${brdCol};padding:10px 12px;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">${String(cancelText || (isEn ? "Cancel" : "إلغاء")).replace(/</g, "&lt;")}</button>
+          <button id="mcc-ok" type="button" style="background:${okBg};color:#ffffff;border:none;padding:10px 12px;border-radius:11px;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;">${String(confirmText || (isEn ? "Confirm" : "تأكيد")).replace(/</g, "&lt;")}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const done = (val) => { ov.remove(); resolve(val); };
+    ov.querySelector("#mcc-cancel").onclick = () => done(false);
+    ov.querySelector("#mcc-ok").onclick = () => done(true);
+    ov.onclick = (e) => { if (e.target === ov) done(false); };
+  });
+};
+
 import { CONFIG } from "./config.js";
 
 const API = CONFIG.apiBaseUrl;
@@ -2269,8 +2310,14 @@ function renderProfile() {
     if (notifsEnabled && "Notification" in window) Notification.requestPermission().catch(() => {});
     renderProfile();
   };
-  document.getElementById("pf-logout").onclick = () => {
-    if (confirm(t("signOutConfirm"))) {
+  document.getElementById("pf-logout").onclick = async () => {
+    const ok = await window.mucConfirm({
+      title: t("signOut"),
+      message: t("signOutConfirm"),
+      confirmText: t("signOut"),
+      danger: true
+    });
+    if (ok) {
       localStorage.removeItem("muc_csai_locked_sid");
       localStorage.removeItem("muc_student_id");
       hubData = null;
@@ -2728,7 +2775,7 @@ function launchQuizRunner(startData) {
             }).join("")}
           </div>
         </div>
-        <div style="margin-top:auto;position:relative;z-index:1;display:grid;grid-template-columns:${!st.preventBacktrack && idx > 0 ? "1fr 1fr" : "1fr"};gap:8px;">
+        <div style="margin-top:14px;padding-bottom:96px;position:relative;z-index:1;display:grid;grid-template-columns:${!st.preventBacktrack && idx > 0 ? "1fr 1fr" : "1fr"};gap:8px;">
           ${!st.preventBacktrack && idx > 0 ? `<button id="qr-prev" type="button" class="btn btn-secondary btn-full">${t("prev")}</button>` : ""}
           ${isLast
             ? `<button id="qr-submit" type="button" class="btn btn-success btn-full">${t("submitQuiz")}</button>`
@@ -2736,14 +2783,29 @@ function launchQuizRunner(startData) {
         </div>
       </div>`;
 
-    document.getElementById("qr-exit").onclick = () => { if (confirm(lang === "en" ? "Exit and submit current answers?" : "الخروج الآن سيقوم بتسليم إجاباتك الحالية. متأكد؟")) submitNow(false, ""); };
+    document.getElementById("qr-exit").onclick = async () => {
+      const ok = await window.mucConfirm({
+        title: lang === "en" ? "Exit Quiz?" : "إنهاء الاختبار؟",
+        message: lang === "en" ? "Exiting now will submit your current answers immediately." : "الخروج الآن سيقوم بتسليم إجاباتك الحالية فوراً. هل أنت متأكد؟",
+        confirmText: lang === "en" ? "Exit & Submit" : "خروج وتسليم",
+        danger: true
+      });
+      if (ok) submitNow(false, "");
+    };
     modal.querySelectorAll(".opt-btn").forEach((b) => { b.onclick = () => { answers[q.id] = Number(b.dataset.oidx); renderQ(); }; });
     const pv = document.getElementById("qr-prev");
     if (pv) pv.onclick = () => { idx--; renderQ(); };
     const nx = document.getElementById("qr-next");
     if (nx) nx.onclick = () => { idx++; if (st.secondsPerQuestion > 0) qSec = Number(st.secondsPerQuestion); renderQ(); };
     const sb = document.getElementById("qr-submit");
-    if (sb) sb.onclick = () => { if (confirm(lang === "en" ? `Submit quiz now? (${Object.keys(answers).length}/${qs.length})` : `تأكيد تسليم الاختبار؟ أجبت على ${Object.keys(answers).length} من ${qs.length}.`)) submitNow(false, ""); };
+    if (sb) sb.onclick = async () => {
+      const ok = await window.mucConfirm({
+        title: lang === "en" ? "Submit Quiz" : "تأكيد تسليم الاختبار",
+        message: lang === "en" ? `You answered ${Object.keys(answers).length} of ${qs.length} questions. Submit your answers now?` : `أجبت على ${Object.keys(answers).length} من ${qs.length} أسئلة. هل تريد تسليم إجاباتك الآن؟`,
+        confirmText: lang === "en" ? "Submit Now" : "تسليم الآن"
+      });
+      if (ok) submitNow(false, "");
+    };
   };
 
   renderQ();

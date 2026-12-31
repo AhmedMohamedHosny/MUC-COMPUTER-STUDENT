@@ -157,15 +157,27 @@
     return null;
   }
 
+  function fileIdKey(urlOrPath) {
+    const m = String(urlOrPath || "").match(/\/files\/([dw])\/([^/?#]+)/i);
+    return m ? `/files/${m[1].toLowerCase()}/${decodeURIComponent(m[2])}` : String(urlOrPath || "");
+  }
+
   async function refreshCachedIndex() {
     if (!("caches" in window)) return;
     try {
       const cache = await caches.open(OFFLINE_CACHE);
       const keys = await cache.keys();
-      cachedSet = new Set(keys.map((r) => new URL(r.url).pathname));
+      const s = new Set();
+      for (const r of keys) {
+        const pn = new URL(r.url).pathname;
+        s.add(pn);
+        s.add(fileIdKey(pn));
+      }
+      cachedSet = s;
       decorateLinks();
     } catch (_) {}
   }
+  window.MUC_FILE_VIEWER_SYNC = refreshCachedIndex;
 
   // FIXED: Show ONLY ONE offline badge inside .mat-actions (never next to Lecture title / PPTX!)
   function decorateLinks() {
@@ -185,7 +197,7 @@
       a.dataset.mucProxy = clean;
       a.dataset.mucTitle = title;
 
-      if (!cachedSet.has(clean)) return;
+      if (!cachedSet.has(clean) && !cachedSet.has(fileIdKey(clean))) return;
 
       // Skip main title link & sidebar sub-links so badge never duplicates next to lecture title
       if (a.classList.contains("mat-main-link") || a.classList.contains("cs-sub-link")) return;
@@ -814,8 +826,15 @@
       redrawAllAnnotations();
     };
 
-    annoBar.querySelector("#mfv-clear-all").onclick = () => {
-      const ok = confirm(en ? "Delete all highlights, notes, and hide boxes on this file?" : "هل تريد مسح كل التظليلات والملاحظات ومربعات الحفظ على هذا الملف؟");
+    annoBar.querySelector("#mfv-clear-all").onclick = async () => {
+      const ok = window.mucConfirm
+        ? await window.mucConfirm({
+            title: en ? "Clear All Study Marks?" : "مسح كل التظليلات والملاحظات؟",
+            message: en ? "Delete all highlights, notes, and hide boxes on this file?" : "هل تريد مسح كل التظليلات والملاحظات ومربعات الحفظ على هذا الملف؟",
+            confirmText: en ? "Clear All" : "مسح الكل",
+            danger: true
+          })
+        : confirm(en ? "Delete all highlights?" : "مسح كل التظليلات؟");
       if (!ok) return;
       Object.keys(annotations).forEach((k) => delete annotations[k]);
       historyStack.length = 0;
@@ -1337,6 +1356,16 @@
       if ("caches" in window) {
         const cache = await caches.open(OFFLINE_CACHE);
         res = await cache.match(proxyUrl);
+        if (!res) {
+          const wantKey = fileIdKey(proxyUrl);
+          const allKeys = await cache.keys();
+          for (const kReq of allKeys) {
+            if (fileIdKey(new URL(kReq.url).pathname) === wantKey) {
+              res = await cache.match(kReq);
+              if (res) break;
+            }
+          }
+        }
         if (res) fromCache = true;
       }
 

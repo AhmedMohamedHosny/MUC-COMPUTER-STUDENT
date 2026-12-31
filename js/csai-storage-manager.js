@@ -241,11 +241,16 @@
       const clrFilesBtn = container.querySelector("#msm-clear-files");
       if (clrFilesBtn && totalSaved > 0) {
         clrFilesBtn.onclick = async () => {
-          const ok = confirm(
-            en
-              ? `Remove all ${totalSaved} cached offline files (${totalMB})? You can re-download them anytime.`
-              : `هل تريد تفريغ كل الـ ${totalSaved} ملف أوفلاين (${totalMB}) لتوفير مساحة على جهازك؟ (يمكنك تحميلهم مجدداً في أي وقت، ولن تُحذف ملاحظاتك).`
-          );
+          const ok = window.mucConfirm
+            ? await window.mucConfirm({
+                title: en ? "Clear Offline Files" : "تفريغ ملفات الأوفلاين",
+                message: en
+                  ? `Remove all ${totalSaved} cached offline files (${totalMB})? Your highlights and notes will stay safe.`
+                  : `هل تريد تفريغ كل الـ ${totalSaved} ملف أوفلاين (${totalMB}) لتوفير مساحة على جهازك؟ (يمكنك تحميلهم مجدداً ولن تُحذف ملاحظاتك).`,
+                confirmText: en ? "Clear Files" : "تفريغ الملفات",
+                danger: true
+              })
+            : true;
           if (!ok || !("caches" in window)) return;
           const cache = await caches.open(OFFLINE_CACHE);
           for (const f of info.files) {
@@ -263,12 +268,17 @@
 
       const clrNotesBtn = container.querySelector("#msm-clear-notes");
       if (clrNotesBtn) {
-        clrNotesBtn.onclick = () => {
-          const ok = confirm(
-            en
-              ? `Delete all highlights, notes, and memory hide boxes across ${notesCount} file(s)?`
-              : `هل تريد مسح كل التظليلات والملاحظات ومربعات الحفظ في (${notesCount}) ملف؟ لا يمكن التراجع عن هذا الإجراء.`
-          );
+        clrNotesBtn.onclick = async () => {
+          const ok = window.mucConfirm
+            ? await window.mucConfirm({
+                title: en ? "Clear All Study Notes" : "مسح جميع التظليلات والملاحظات",
+                message: en
+                  ? `Delete all highlights, notes, and memory hide boxes across ${notesCount} file(s)?`
+                  : `هل تريد مسح كل التظليلات والملاحظات ومربعات الحفظ في (${notesCount}) ملف؟ لا يمكن التراجع عن هذا الإجراء.`,
+                confirmText: en ? "Clear Notes" : "مسح الكل",
+                danger: true
+              })
+            : true;
           if (!ok) return;
           info.notes.keys.forEach((k) => {
             try { localStorage.removeItem(k); } catch {}
