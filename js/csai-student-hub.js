@@ -1931,7 +1931,7 @@ async function syncPendingOfflineTickets(isManual = false) {
         } else if (res.status === 400) {
           lastErr = data.error || "";
           // Only drop if token/PIN is explicitly expired; keep on temporary mismatch so user sees clear retry
-          if (/??? ????|?????/.test(lastErr)) { /* drop invalid */ } else { remaining.push(tkt); }
+          if (/\u063a\u064a\u0631 \u0635\u0627\u0644\u062d|\u0645\u0646\u062a\u0647\u064a/.test(lastErr)) { /* drop invalid */ } else { remaining.push(tkt); }
         } else {
           remaining.push(tkt);
         }
@@ -1977,9 +1977,9 @@ async function syncPendingOfflineTickets(isManual = false) {
   } finally {
     _syncingOfflineTkts = false;
     const b1 = document.getElementById("muc-off-sync-btn");
-    if (b1) { b1.disabled = false; b1.textContent = lang === "en" ? "?? Upload Now" : "?? ??? ????? ????"; }
+    if (b1) { b1.disabled = false; b1.textContent = lang === "en" ? "Upload Now" : "\u0631\u0641\u0639 \u062d\u0636\u0648\u0631\u064a \u0627\u0644\u0622\u0646"; }
     const b2 = document.getElementById("att-off-upload-now");
-    if (b2) { b2.disabled = false; b2.textContent = lang === "en" ? "?? Upload & Confirm Attendance Now" : "?? ??? ??????? ????? ????"; }
+    if (b2) { b2.disabled = false; b2.textContent = lang === "en" ? "Upload & Confirm Attendance Now" : "\u0631\u0641\u0639 \u0648\u0627\u0639\u062a\u0645\u0627\u062f \u062d\u0636\u0648\u0631\u064a \u0627\u0644\u0622\u0646"; }
   }
 }
 
