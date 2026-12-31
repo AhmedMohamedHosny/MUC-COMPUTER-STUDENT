@@ -1019,6 +1019,24 @@ function mountShell(activeNavKey, innerScreenHtml) {
           <button id="muc-retry-online" type="button" style="background:#0284c7;color:#fff;border:none;padding:5px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">${lang === "en" ? "↻ Reconnect" : "↻ إعادة الاتصال"}</button>
         </div>
       ` : ""}
+      ${(() => {
+        const pending = typeof _readOfflineTickets === "function" ? _readOfflineTickets() : [];
+        if (!pending.length) return "";
+        const codesPreview = pending.map((p) => p.pin || "QR").join(" · ");
+        return `
+          <div id="muc-off-att-banner" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);color:#78350f;border:1.5px solid #f59e0b;border-radius:14px;padding:12px 14px;margin:10px 16px 4px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;box-shadow:0 4px 14px rgba(245,158,11,0.16);">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+              <span style="width:34px;height:34px;border-radius:10px;background:rgba(217,119,6,0.18);color:#b45309;display:inline-flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;">⏳</span>
+              <div style="min-width:0;">
+                <div style="font-size:13px;font-weight:800;">${lang === "en" ? `You have (${pending.length}) offline attendance waiting to upload` : `لديك (${pending.length}) حضور أوفلاين محفوظ بانتظار الرفع`}</div>
+                <div style="font-size:11.5px;color:#92400e;margin-top:2px;">${lang === "en" ? `Code: ${esc(codesPreview)} · Tap upload once connected` : `الرمز: ${esc(codesPreview)} · اضغط للرفع فور توفر الإنترنت`}</div>
+              </div>
+            </div>
+            <button id="muc-off-sync-btn" type="button" onclick="window.MUC_SYNC_OFFLINE_ATT && window.MUC_SYNC_OFFLINE_ATT()" style="background:#15803d;color:#fff;border:none;padding:9px 14px;border-radius:10px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(21,128,61,0.25);">
+              ${lang === "en" ? "📤 Upload Now" : "📤 رفع حضوري الآن"}
+            </button>
+          </div>`;
+      })()}
       ${innerScreenHtml}
       <footer class="portal-footer">
         <span>${t("engFooter")}</span>
@@ -1864,42 +1882,158 @@ async function handleOfflineQrTicket(parsed) {
   );
 }
 
-async function syncPendingOfflineTickets() {
-  if (!navigator.onLine) return;
-  const tickets = _readOfflineTickets();
-  if (!tickets.length) return;
-  const remaining = [];
-  let syncedCount = 0;
+let _syncingOfflineTkts = false;
 
-  for (const tkt of tickets) {
-    try {
-      const res = await fetch(`${API}/api/attendance/offline-redeem`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(tkt)
-      });
-      if (res.ok) {
-        syncedCount++;
-      } else if (res.status === 400 || res.status === 403) {
-        // drop permanently invalid/rejected ticket
-      } else {
+async function syncPendingOfflineTickets(isManual = false) {
+  const tickets = _readOfflineTickets();
+  if (!tickets.length) {
+    if (isManual) showToast(lang === "en" ? "No pending offline attendance to upload." : "لا يوجد حضور أوفلاين بانتظار الرفع.", "info");
+    return;
+  }
+  if (!navigator.onLine) {
+    if (isManual) {
+      showToast(
+        lang === "en"
+          ? "Connect to Wi-Fi or mobile data first, then tap Upload."
+          : "اتصل بالواي فاي أو بيانات الموبايل أولاً ثم اضغط على زر الرفع.",
+        "danger"
+      );
+    }
+    return;
+  }
+  if (_syncingOfflineTkts) return;
+  _syncingOfflineTkts = true;
+
+  const btn = document.getElementById("muc-off-sync-btn");
+  const rBtn = document.getElementById("att-off-upload-now");
+  if (btn) { btn.disabled = true; btn.textContent = lang === "en" ? "⏳ Uploading..." : "⏳ جاري الرفع..."; }
+  if (rBtn) { rBtn.disabled = true; rBtn.textContent = lang === "en" ? "⏳ Uploading..." : "⏳ جاري رفع الحضور..."; }
+
+  const remaining = [];
+  let recordedCnt = 0;
+  let queuedForDocCnt = 0;
+  let lastErr = "";
+
+  try {
+    for (const tkt of tickets) {
+      try {
+        const res = await fetch(`${API}/api/attendance/offline-redeem`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(tkt)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          if (data.status === "queued_for_doctor") queuedForDocCnt++;
+          else recordedCnt++;
+        } else if (res.status === 400 || res.status === 403) {
+          lastErr = data.error || "";
+        } else {
+          remaining.push(tkt);
+        }
+      } catch {
         remaining.push(tkt);
       }
-    } catch {
-      remaining.push(tkt);
     }
-  }
-  _writeOfflineTickets(remaining);
-  if (syncedCount > 0) {
-    showToast(
-      lang === "en"
-        ? `✅ Synced ${syncedCount} offline attendance ticket(s) automatically!`
-        : `✅ تم رفع واعتماد (${syncedCount}) تذكرة حضور أوفلاين تلقائياً!`,
-      "success"
-    );
+    _writeOfflineTickets(remaining);
+
+    if (recordedCnt > 0) {
+      const sid = (hubData && hubData.student && hubData.student.id) || getLockedSid();
+      if (sid) await fetchHub(sid).catch(() => {});
+      if (attReceipt && attReceipt.offlineQueued) {
+        attReceipt.offlineQueued = false;
+        attReceipt.status = "recorded";
+      }
+      render();
+      showToast(
+        lang === "en"
+          ? `✅ Uploaded & confirmed ${recordedCnt} attendance record(s) successfully!`
+          : `✅ تم رفع واعتماد حضورك (${recordedCnt}) بنجاح وظهر في سجل الحضور!`,
+        "success"
+      );
+    } else if (queuedForDocCnt > 0) {
+      if (attReceipt && attReceipt.offlineQueued) {
+        attReceipt.offlineQueued = false;
+        attReceipt.status = "queued_for_doctor";
+      }
+      render();
+      showToast(
+        lang === "en"
+          ? "☁️ Uploaded to server! It will turn Present automatically once the doctor connects."
+          : "☁️ تم رفع تذكرتك للسيرفر بنجاح! ستتحول إلى «حضر ✓» تلقائياً بمجرد اتصال الدكتور بالنت.",
+        "success"
+      );
+    } else if (lastErr && isManual) {
+      render();
+      showToast(lastErr, "danger");
+    } else if (isManual) {
+      render();
+      showToast(lang === "en" ? "Still waiting for network — try again in a moment." : "تعذر الوصول للسيرفر حالياً، حاول مرة أخرى بعد لحظة.", "danger");
+    }
+  } finally {
+    _syncingOfflineTkts = false;
   }
 }
-window.addEventListener("online", () => { syncPendingOfflineTickets(); });
+
+async function redeemOfflinePinOnline(pin, sessionId = "", courseId = "", courseName = "") {
+  const sid = (hubData && hubData.student && hubData.student.id) || getLockedSid();
+  if (!sid) return renderLogin();
+  const payload = {
+    sessionId: String(sessionId || ""),
+    courseId: String(courseId || ""),
+    token: "",
+    pin: String(pin || "").replace(/\D/g, ""),
+    lec: 1,
+    scannedAt: Date.now(),
+    studentId: sid,
+    deviceId: getDeviceId(),
+    deviceName: (navigator.userAgent || "").slice(0, 110),
+    lat: attGeo && attGeo.ok ? attGeo.lat : null,
+    lng: attGeo && attGeo.ok ? attGeo.lng : null
+  };
+  try {
+    const res = await fetch(`${API}/api/attendance/offline-redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      if (data.status === "recorded") await fetchHub(sid).catch(() => {});
+      attError = "";
+      attReceipt = {
+        ...data,
+        courseName: data.courseName || courseName || (hubData?.courses || []).find((c) => String(c.id) === String(data.courseId || courseId))?.courseName || ""
+      };
+      clearAttTimer();
+      attStep = 4;
+      renderAttendance();
+      showToast(data.message || (lang === "en" ? "✅ Attendance confirmed!" : "✅ تم تسجيل واعتماد حضورك بنجاح!"), "success");
+      return true;
+    }
+    attError = data.error || (lang === "en" ? "Invalid offline code." : "كود الحضور غير صالح.");
+    renderAttendance();
+    showToast(attError, "danger");
+    return false;
+  } catch {
+    await saveOfflinePinTicket(pin, sessionId, courseId);
+    return true;
+  }
+}
+
+window.addEventListener("online", () => { setTimeout(() => syncPendingOfflineTickets(false), 600); });
+window.MUC_SYNC_OFFLINE_ATT = () => syncPendingOfflineTickets(true);
+
+// Global Anti-Copy & Anti-Selection Lock (blocks text selection, copying & Android Touch-to-Search popup)
+(function installNoCopyLock() {
+  if (window.__mucNoCopyInstalled) return;
+  window.__mucNoCopyInstalled = true;
+  const allowEl = (t) => Boolean(t && t.closest && t.closest("input, textarea"));
+  document.addEventListener("copy", (e) => { if (!allowEl(e.target)) e.preventDefault(); }, true);
+  document.addEventListener("cut", (e) => { if (!allowEl(e.target)) e.preventDefault(); }, true);
+  document.addEventListener("contextmenu", (e) => { if (!allowEl(e.target)) e.preventDefault(); }, true);
+  document.addEventListener("selectstart", (e) => { if (!allowEl(e.target)) e.preventDefault(); }, true);
+})();
 
 function parseScannedQr(rawText) {
   const txt = String(rawText || "").trim();
@@ -2172,7 +2306,8 @@ function renderAttendance() {
               return `<button type="button" class="key-btn att-k" data-k="${k}">${k}</button>`;
             }).join("")}
           </div>
-          <button id="att-next-3" type="button" class="btn btn-primary btn-full" ${attPin.length !== 6 ? "disabled" : ""}>${t("nextShape")}</button>
+          <button id="att-next-3" type="button" class="btn btn-primary btn-full" ${attPin.length !== 6 ? "disabled" : ""}>${!navigator.onLine ? (lang === "en" ? "Save Offline Attendance" : "حفظ الحضور أوفلاين (بدون شكل)") : t("nextShape")}</button>
+          <button id="att-offline-direct" type="button" class="btn btn-secondary btn-full" ${attPin.length !== 6 ? "disabled" : ""} style="margin-top:6px;font-size:12.5px;">${lang === "en" ? "📡 Offline Hall Code? Save without Shape" : "📡 محاضرة بدون نت (أوفلاين)؟ سجّل الكود بدون شكل"}</button>
         </div>` : `
         <div class="card">
           <span class="t-label">${t("step2Qr")}</span>
@@ -2199,13 +2334,42 @@ function renderAttendance() {
   } else {
     const updated = course ? (hubData.courses || []).find((c) => c.id === course.id) : null;
     const pct = updated ? updated.attendance.percentage : 100;
+    const isOffQueued = Boolean(attReceipt && attReceipt.offlineQueued);
+    const isWaitDoc = Boolean(attReceipt && attReceipt.status === "queued_for_doctor");
+    const headTitle = isOffQueued
+      ? (lang === "en" ? "Saved Offline (Pending Upload)" : "محفوظ أوفلاين — بانتظار الرفع")
+      : isWaitDoc
+        ? (lang === "en" ? "Uploaded — Waiting for Doctor" : "تم الرفع — بانتظار اتصال الدكتور")
+        : t("attSuccess");
+    const chipCls = isOffQueued || isWaitDoc ? "warn" : "ok";
+    const chipTxt = isOffQueued
+      ? (lang === "en" ? "⏳ Pending Upload" : "⏳ بانتظار الرفع")
+      : isWaitDoc
+        ? (lang === "en" ? "☁️ On Server" : "☁️ على السيرفر")
+        : t("savedTag");
+
     body = `
       <div class="card">
         <div class="section-head">
-          <h2 class="t-section">${t("attSuccess")}</h2>
-          <span class="status-chip ok">${t("savedTag")}</span>
+          <h2 class="t-section">${headTitle}</h2>
+          <span class="status-chip ${chipCls}">${chipTxt}</span>
         </div>
         <p class="t-sub">${formatFullDate()} · ${formatTimeLatin()}</p>
+        ${isOffQueued ? `
+          <div class="notice-box" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:#92400e;margin:8px 0;">
+            ${lang === "en"
+              ? "Your attendance is saved safely on your phone. Once you leave the hall and connect to the internet, tap the green button below (or it will upload automatically)."
+              : "حضورك محفوظ بأمان على جهازك الآن. بمجرد الخروج من القاعة وفتح الإنترنت اضغط على الزر الأخضر بالأسفل لرفعه واعتماده (أو سيُرفع تلقائياً)."}
+          </div>
+          <button id="att-off-upload-now" type="button" onclick="window.MUC_SYNC_OFFLINE_ATT && window.MUC_SYNC_OFFLINE_ATT()" class="btn btn-success btn-full" style="margin-bottom:8px;">
+            ${lang === "en" ? "📤 Upload & Confirm Attendance Now" : "📤 رفع واعتماد حضوري الآن"}
+          </button>` : ""}
+        ${isWaitDoc ? `
+          <div class="notice-box" style="background:rgba(2,132,199,0.1);border:1px solid rgba(2,132,199,0.3);color:#0369a1;margin:8px 0;">
+            ${lang === "en"
+              ? "Your ticket is safely on the server and will appear as Present automatically once the doctor's laptop connects."
+              : "تذكرتك وصلت للسيرفر بأمان وستتحول تلقائياً إلى «حضر ✓» بمجرد اتصال جهاز الدكتور بالإنترنت."}
+          </div>` : ""}
         <div class="kv-row">
           <span class="t-sub">${lang === "en" ? "Reference #" : "رقم الإيصال المرجعي"}</span>
           <span style="font-family:monospace;font-weight:900;background:rgba(22,163,74,0.12);color:#15803d;padding:3px 9px;border-radius:8px;direction:ltr;">MUC-${esc(String(hubData?.student?.id || "").slice(-4))}-${esc(String((attReceipt?.recordId || attReceipt?.sessionId || Date.now()).toString()).slice(-4).toUpperCase())}</span>
@@ -2254,10 +2418,25 @@ function renderAttendance() {
         if (/^\d$/.test(k) && attPin.length < 6) {
           attPin += k;
           if (attPin.length === 6) {
-            // تسريع فوري: انتقال تلقائي لخطوة الشكل فور إدخال الرقم السادس
             if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-            attStep = 3;
-            renderAttendance();
+            // 1) Student is OFFLINE -> Skip shape step completely & save offline ticket immediately!
+            if (!navigator.onLine) {
+              saveOfflinePinTicket(attPin, attSessionId, attCourseId);
+              return;
+            }
+            // 2) Student is ONLINE -> Check if PIN belongs to Doctor's Offline Projector (no shapes on screen!)
+            (async () => {
+              try {
+                const r = await fetch(`${API}/api/attendance/check-offline-pin/${encodeURIComponent(attPin)}`);
+                const chk = r.ok ? await r.json().catch(() => ({})) : {};
+                if (chk && chk.isOfflinePin) {
+                  await redeemOfflinePinOnline(attPin, chk.sessionId || "", chk.courseId || "", chk.courseName || "");
+                  return;
+                }
+              } catch {}
+              attStep = 3;
+              renderAttendance();
+            })();
             return;
           }
           renderAttendance();
@@ -2294,7 +2473,17 @@ function renderAttendance() {
       document.addEventListener("keydown", window.__mucAttKeyHandler);
 
       const n3 = document.getElementById("att-next-3");
-      if (n3) n3.onclick = () => { if (attPin.length === 6) { attStep = 3; renderAttendance(); } };
+      if (n3) n3.onclick = () => {
+        if (attPin.length !== 6) return;
+        if (!navigator.onLine) { saveOfflinePinTicket(attPin, attSessionId, attCourseId); return; }
+        attStep = 3; renderAttendance();
+      };
+      const offDirBtn = document.getElementById("att-offline-direct");
+      if (offDirBtn) offDirBtn.onclick = () => {
+        if (attPin.length !== 6) return;
+        if (!navigator.onLine) saveOfflinePinTicket(attPin, attSessionId, attCourseId);
+        else redeemOfflinePinOnline(attPin, attSessionId, attCourseId, "");
+      };
     }
   } else if (attStep === 3) {
     let shapeSubmitting = false;
