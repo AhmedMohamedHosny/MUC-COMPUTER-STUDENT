@@ -659,33 +659,134 @@ function getActionItems() {
   return rows;
 }
 
+let notifFilter = "all"; // all | grades | announcements | files
+
+function _hashShort(s) {
+  let h = 0;
+  const str = String(s || "");
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36);
+}
+
 function getAllUpdates() {
-  const items = [...getActionItems()];
+  const items = [...getActionItems().map((x) => ({ ...x, category: "urgent" }))];
   for (const c of (hubData && hubData.courses) || []) {
+    // 1) All posted gradebook grades & bonus for this student (with exact value in ID so updates re-notify!)
+    const gItems = (c.grades && Array.isArray(c.grades.items)) ? c.grades.items : [];
+    const seenQuizIds = new Set();
+    for (const g of gItems) {
+      const isPending = g.status === "pending" || (!g.value && g.status !== "absent");
+      if (isPending) continue;
+      if (g.quizId) seenQuizIds.add(g.quizId);
+      const isAbsent = g.status === "absent" || /^absent$/i.test(String(g.value || ""));
+      const valDisplay = isAbsent ? (lang === "en" ? "Absent" : "غائب") : String(g.value);
+      const gid = `gb_${c.id}_${_hashShort(g.label)}_${_hashShort(g.value)}`;
+      items.push({
+        id: gid,
+        category: "grades",
+        isGrade: true,
+        title: lang === "en" ? `New Grade: ${g.label} (${valDisplay})` : `تم رصد درجة جديدة: ${g.label} (${valDisplay})`,
+        sub: `${c.courseName} · ${c.courseCode}`,
+        status: isAbsent ? "danger" : "ok",
+        tag: lang === "en" ? "Grade" : "درجة",
+        action: () => openCourse(c.id, "grades")
+      });
+    }
+
+    // 2) Released quiz scores not already in gradebook
     for (const q of c.quizzes || []) {
-      if (q.submission && q.submission.showScore) {
+      if (q.submission && q.submission.showScore && !seenQuizIds.has(q.id)) {
         items.push({
-          id: `grade_${q.id}`,
-          title: lang === "en" ? `Score released: ${q.title}` : `ظهرت نتيجة ${q.title}`,
-          sub: `${c.courseName} · ${q.submission.score} / ${q.submission.totalMarks}`,
+          id: `grade_${q.id}_${q.submission.score}`,
+          category: "grades",
+          isGrade: true,
+          title: lang === "en" ? `Score released: ${q.title} (${q.submission.score}/${q.submission.totalMarks})` : `ظهرت نتيجة ${q.title} (${q.submission.score}/${q.submission.totalMarks})`,
+          sub: `${c.courseName}`,
           status: "ok",
-          tag: lang === "en" ? "Grade" : "نتيجة",
+          tag: lang === "en" ? "Quiz" : "نتيجة",
           action: () => openCourse(c.id, "grades")
         });
       }
     }
+
+    // 3) Doctor course announcements
+    for (const a of (c.announcements || []).slice(0, 5)) {
+      items.push({
+        id: `ann_${a.id}`,
+        category: "announcements",
+        title: a.title || (lang === "en" ? "Course Announcement" : "تنبيه من الدكتور"),
+        sub: `${c.courseName}${a.body ? " · " + String(a.body).slice(0, 75) : ""}`,
+        status: a.priority === "urgent" ? "danger" : "warn",
+        tag: lang === "en" ? "Notice" : "إعلان",
+        action: () => openCourse(c.id, "overview")
+      });
+    }
+
+    // 4) Latest course materials / lectures
     for (const m of (c.materials || []).slice(0, 3)) {
       items.push({
         id: `mat_${m.id}`,
+        category: "files",
         title: m.title,
         sub: `${c.courseName}${m.createdAt ? ` · ${formatShortDate(m.createdAt)}` : ""}`,
         status: "",
         tag: lang === "en" ? "File" : "ملف",
-        action: () => window.open(m.fileUrl, "_blank", "noopener")
+        action: () => openCourse(c.id, "overview")
       });
     }
   }
   return items;
+}
+
+function checkAndNotifyNewUpdates(studentId) {
+  try {
+    const key = "muc_seen_updates_v1_" + String(studentId || "");
+    const raw = localStorage.getItem(key);
+    const updates = getAllUpdates();
+    const curIds = updates.map((u) => u.id);
+
+    if (!raw) {
+      // First load on this device: seed silently so we only pop alerts for future new grades/notices
+      localStorage.setItem(key, JSON.stringify(curIds));
+      return;
+    }
+
+    const prevSet = new Set(JSON.parse(raw) || []);
+    const brandNew = updates.filter((u) => !prevSet.has(u.id));
+    if (brandNew.length === 0) return;
+
+    const merged = Array.from(new Set([...prevSet, ...curIds])).slice(-250);
+    localStorage.setItem(key, JSON.stringify(merged));
+
+    const newGrades = brandNew.filter((u) => u.isGrade);
+    const newAnns = brandNew.filter((u) => u.category === "announcements");
+    const highlight = newGrades[0] || newAnns[0] || brandNew[0];
+
+    const headline = newGrades.length > 1
+      ? (lang === "en" ? `🎉 ${newGrades.length} new grades posted! Tap the bell to view.` : `🎉 تم رصد ${newGrades.length} درجات جديدة! اضغط على الجرس لمشاهدتها.`)
+      : (newGrades.length === 1
+          ? `🎉 ${highlight.title} — ${highlight.sub}`
+          : `🔔 ${highlight.title} — ${highlight.sub}`);
+
+    if (typeof window.mucShowAlert === "function") {
+      window.mucShowAlert(headline, newGrades.length > 0 ? "ok" : "info", { duration: 6000 });
+    } else {
+      showToast(headline);
+    }
+
+    if (navigator.vibrate) {
+      try { navigator.vibrate([15, 45, 18]); } catch {}
+    }
+
+    if (notifsEnabled && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(lang === "en" ? "MUC CSAI Student Portal" : "بوابة الطالب — حاسبات MUC", {
+          body: `${highlight.title}\n${highlight.sub}`,
+          icon: "./logo.png"
+        });
+      } catch {}
+    }
+  } catch {}
 }
 
 async function stopQrCamera() {
@@ -1833,6 +1934,10 @@ function renderAttendance() {
           <span class="status-chip ok">${t("savedTag")}</span>
         </div>
         <p class="t-sub">${formatFullDate()} · ${formatTimeLatin()}</p>
+        <div class="kv-row">
+          <span class="t-sub">${lang === "en" ? "Reference #" : "رقم الإيصال المرجعي"}</span>
+          <span style="font-family:monospace;font-weight:900;background:rgba(22,163,74,0.12);color:#15803d;padding:3px 9px;border-radius:8px;direction:ltr;">MUC-${esc(String(hubData?.student?.id || "").slice(-4))}-${esc(String((attReceipt?.recordId || attReceipt?.sessionId || Date.now()).toString()).slice(-4).toUpperCase())}</span>
+        </div>
         <div class="kv-row"><span class="t-sub">${lang === "en" ? "Course" : "المقرر"}</span><span>${esc(updated ? updated.courseName : (attReceipt?.courseName || ""))}</span></div>
         <div class="kv-row"><span class="t-sub">${t("overallAtt")}</span><span>${pct}%</span></div>
         <div class="bar-track"><div class="bar-fill ok" style="width:${pct}%;"></div></div>
@@ -1868,14 +1973,54 @@ function renderAttendance() {
     document.getElementById("mode-code").onclick = async () => { await stopQrCamera(); attMode = "code"; attMethod = "PIN_PULSE"; renderAttendance(); };
     document.getElementById("mode-qr").onclick = () => { attMode = "qr"; renderAttendance(); startQrCamera(); };
     if (attMode === "code") {
-      root.querySelectorAll(".att-k").forEach((b) => {
-        b.onclick = () => {
-          const k = b.dataset.k;
-          if (k === "del") attPin = attPin.slice(0, -1);
-          else if (attPin.length < 6) attPin += k;
+      const pushPinDigit = (k) => {
+        if (k === "del") {
+          attPin = attPin.slice(0, -1);
           renderAttendance();
-        };
+          return;
+        }
+        if (/^\d$/.test(k) && attPin.length < 6) {
+          attPin += k;
+          if (attPin.length === 6) {
+            // تسريع فوري: انتقال تلقائي لخطوة الشكل فور إدخال الرقم السادس
+            if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+            attStep = 3;
+            renderAttendance();
+            return;
+          }
+          renderAttendance();
+        }
+      };
+
+      root.querySelectorAll(".att-k").forEach((b) => {
+        b.onclick = () => pushPinDigit(b.dataset.k);
       });
+
+      // دعم كيبورد اللاب توب والكمبيوتر (0-9 و Backspace و Enter)
+      if (window.__mucAttKeyHandler) {
+        document.removeEventListener("keydown", window.__mucAttKeyHandler);
+      }
+      window.__mucAttKeyHandler = (ev) => {
+        if (route !== "attend" || attStep !== 2 || attMode !== "code") {
+          document.removeEventListener("keydown", window.__mucAttKeyHandler);
+          window.__mucAttKeyHandler = null;
+          return;
+        }
+        if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName)) return;
+        if (/^[0-9]$/.test(ev.key)) {
+          ev.preventDefault();
+          pushPinDigit(ev.key);
+        } else if (ev.key === "Backspace") {
+          ev.preventDefault();
+          pushPinDigit("del");
+        } else if (ev.key === "Enter" && attPin.length === 6) {
+          ev.preventDefault();
+          attStep = 3;
+          renderAttendance();
+        }
+      };
+      document.addEventListener("keydown", window.__mucAttKeyHandler);
+
       const n3 = document.getElementById("att-next-3");
       if (n3) n3.onclick = () => { if (attPin.length === 6) { attStep = 3; renderAttendance(); } };
     }
@@ -2286,8 +2431,23 @@ function renderHistory() {
 }
 
 function renderNotifications() {
-  const items = getAllUpdates();
-  const unreadCount = items.filter((u) => !readNotifs.has(u.id)).length;
+  const allItems = getAllUpdates();
+  const unreadCount = allItems.filter((u) => !readNotifs.has(u.id)).length;
+  const gradesCnt = allItems.filter((u) => u.category === "grades").length;
+  const annCnt = allItems.filter((u) => u.category === "announcements").length;
+  const filesCnt = allItems.filter((u) => u.category === "files").length;
+
+  const items = notifFilter === "all"
+    ? allItems
+    : allItems.filter((u) => u.category === notifFilter);
+
+  const tabs = [
+    { k: "all", lbl: lang === "en" ? `All (${allItems.length})` : `الكل (${allItems.length})` },
+    { k: "grades", lbl: lang === "en" ? `Grades (${gradesCnt})` : `الدرجات (${gradesCnt})` },
+    { k: "announcements", lbl: lang === "en" ? `Notices (${annCnt})` : `الإعلانات (${annCnt})` },
+    { k: "files", lbl: lang === "en" ? `Files (${filesCnt})` : `الملفات (${filesCnt})` }
+  ];
+
   const html = `
     <main class="screen">
       <header class="screen-head">
@@ -2295,18 +2455,25 @@ function renderNotifications() {
           <button id="nf-back" type="button" class="icon-btn">${IC.chevBack(20)}</button>
           <div style="display:flex;flex-direction:column;gap:4px;">
             <h1 class="t-screen">${t("notifications")}</h1>
-            <p class="t-sub">${unreadCount > 0 ? (lang === "en" ? unreadCount + " unread · " + items.length + " total" : unreadCount + " غير مقروء · " + items.length + " إجمالي") : (lang === "en" ? "All caught up" : "جميع الإشعارات مقروءة")}</p>
+            <p class="t-sub">${unreadCount > 0 ? (lang === "en" ? unreadCount + " unread · " + allItems.length + " total" : unreadCount + " غير مقروء · " + allItems.length + " إجمالي") : (lang === "en" ? "All caught up" : "جميع الإشعارات مقروءة")}</p>
           </div>
         </div>
         ${unreadCount > 0 ? `<button id="nf-read-all" type="button" class="btn-soft-action">${t("markAllRead")}</button>` : ""}
       </header>
+
+      <div class="chips-row">
+        ${tabs.map((tb) => `<button type="button" class="chip ${notifFilter === tb.k ? "active" : ""}" data-nff="${tb.k}">${tb.lbl}</button>`).join("")}
+      </div>
+
       ${items.length === 0 ? `<div class="card"><p class="t-sub">${t("noUrgent")}</p></div>` : `
         <div class="list-card">
           ${items.map((it, idx) => {
             const isRead = readNotifs.has(it.id);
+            const icon = it.category === "grades" ? "🎯" : it.category === "announcements" ? "📢" : it.category === "files" ? "📄" : "⚡";
             return `
               <button type="button" class="list-row nf-row ${isRead ? "nf-read" : "nf-unread"}" data-idx="${idx}">
                 <span class="nf-dot ${isRead ? "read" : ""}" aria-hidden="true"></span>
+                <span style="font-size:17px;flex-shrink:0;">${icon}</span>
                 <div class="row-main">
                   <span class="row-line-1">${esc(it.title)}</span>
                   <span class="row-line-2">${esc(it.sub)}</span>
@@ -2319,10 +2486,16 @@ function renderNotifications() {
   `;
   const root = mountShell("notifications", html);
   document.getElementById("nf-back").onclick = () => navigate("home");
+  root.querySelectorAll("[data-nff]").forEach((b) => {
+    b.onclick = () => {
+      notifFilter = b.dataset.nff;
+      renderNotifications();
+    };
+  });
   const readAllBtn = document.getElementById("nf-read-all");
   if (readAllBtn) {
     readAllBtn.onclick = () => {
-      items.forEach((x) => readNotifs.add(x.id));
+      allItems.forEach((x) => readNotifs.add(x.id));
       localStorage.setItem("muc_read_notifs", JSON.stringify([...readNotifs]));
       renderNotifications();
       showToast(lang === "en" ? "Marked all as read" : "تم تعليم جميع الإشعارات كمقروءة");
