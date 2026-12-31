@@ -1835,7 +1835,30 @@ async function confirmAttendanceSubmit() {
     }
     attReceipt = data;
     clearAttTimer();
-    if (hubData && hubData.student) await fetchHub(hubData.student.id).catch(() => {});
+    // MUC_ENDURANCE_V10: Update local hubData immediately without hitting /api/student/hub/ during peak lecture rush!
+    if (hubData && Array.isArray(hubData.courses) && !data.alreadyRecorded) {
+      const targetCid = String(data.courseId || attCourseId || "");
+      const targetSid = String(data.sessionId || attSessionId || "");
+      const cObj = hubData.courses.find((c) => String(c.id) === targetCid || (c.attendance && c.attendance.activeSession && c.attendance.activeSession.sessionId === targetSid));
+      if (cObj && cObj.attendance) {
+        cObj.attendance.attendedCount = Number(cObj.attendance.attendedCount || 0) + 1;
+        cObj.attendance.totalSessions = Math.max(Number(cObj.attendance.totalSessions || 0), cObj.attendance.attendedCount);
+        cObj.attendance.percentage = cObj.attendance.totalSessions > 0
+          ? Math.min(100, Math.round((cObj.attendance.attendedCount / cObj.attendance.totalSessions) * 100))
+          : 100;
+        if (cObj.attendance.activeSession && (!targetSid || cObj.attendance.activeSession.sessionId === targetSid)) {
+          cObj.attendance.activeSession.alreadyCheckedIn = true;
+        }
+        if (Array.isArray(cObj.attendance.history)) {
+          const hItem = cObj.attendance.history.find((h) => h.sessionId === targetSid);
+          if (hItem) { hItem.attended = true; hItem.status = "Present"; }
+          else if (targetSid) {
+            cObj.attendance.history.unshift({ sessionId: targetSid, title: cObj.courseName, dateMs: data.recordedAtMs || Date.now(), attended: true, status: "Present" });
+          }
+        }
+        try { _saveHubCache(hubData.student.id, hubData); } catch {}
+      }
+    }
     attStep = 4;
     renderAttendance();
   } catch (e) {
