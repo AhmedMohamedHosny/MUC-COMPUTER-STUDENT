@@ -2025,7 +2025,18 @@ function renderAttendance() {
       if (n3) n3.onclick = () => { if (attPin.length === 6) { attStep = 3; renderAttendance(); } };
     }
   } else if (attStep === 3) {
-    root.querySelectorAll(".shape-btn").forEach((b) => { b.onclick = () => { attPulse = b.dataset.sh; attError = ""; renderAttendance(); }; });
+    let shapeSubmitting = false;
+    root.querySelectorAll(".shape-btn").forEach((b) => {
+      b.onclick = () => {
+        if (shapeSubmitting) return;
+        shapeSubmitting = true;
+        attPulse = b.dataset.sh;
+        attError = "";
+        root.querySelectorAll(".shape-btn").forEach((x) => { x.classList.toggle("selected", x === b); x.disabled = true; });
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+        confirmAttendanceSubmit();
+      };
+    });
     document.getElementById("att-confirm-btn").onclick = confirmAttendanceSubmit;
     document.getElementById("att-back-2").onclick = () => { attStep = 2; attError = ""; renderAttendance(); };
   } else {

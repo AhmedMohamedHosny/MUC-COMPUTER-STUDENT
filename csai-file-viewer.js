@@ -210,14 +210,56 @@
     const st = document.createElement("style");
     st.id = "muc-viewer-studio-css";
     st.textContent = `
-      #muc-file-viewer-modal.mfv-fullscreen .mfv-top-header,
-      #muc-file-viewer-modal.mfv-fullscreen .mfv-zoom-bar,
-      #muc-file-viewer-modal.mfv-fullscreen .mfv-anno-bar {
-        display: none !important;
+      #muc-file-viewer-modal.mfv-rotated {
+        inset: auto !important;
+        top: 50% !important;
+        left: 50% !important;
+        width: 100dvh !important;
+        height: 100dvw !important;
+        transform: translate(-50%, -50%) rotate(90deg) !important;
+        transform-origin: center center !important;
       }
-      #muc-file-viewer-modal.mfv-fullscreen .mfv-fs-hud {
-        display: flex !important;
+      #muc-file-viewer-modal .mfv-top-header {
+        height: 50px;
+        padding: 0 10px !important;
+        flex-wrap: nowrap !important;
       }
+      #muc-file-viewer-modal .mfv-ico-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.14);
+        background: rgba(255,255,255,0.07);
+        color: #f1f5f9;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        text-decoration: none;
+        flex-shrink: 0;
+        padding: 0;
+        font-family: inherit;
+      }
+      #muc-file-viewer-modal .mfv-ico-btn.active { background: #981829; border-color: #f87171; color: #fff; }
+      #muc-file-viewer-modal .mfv-ico-btn.green { background: rgba(22,163,74,0.22); border-color: rgba(74,222,128,0.4); color: #4ade80; }
+      .mfv-pdf-root { display: flex; flex-direction: column; width: 100%; height: 100%; position: relative; }
+      #mfv-pages { order: 1; }
+      .mfv-anno-bar { order: 2; border-top: 1px solid rgba(255,255,255,0.12); border-bottom: none !important; padding-bottom: 6px !important; }
+      .mfv-zoom-bar { order: 3; border-top: 1px solid rgba(255,255,255,0.1); border-bottom: none !important; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)) !important; }
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-top-header { display: none !important; }
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-anno-bar { display: flex !important; }
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-fs-only { display: inline-flex !important; }
+      #muc-file-viewer-modal:not(.mfv-fullscreen) .mfv-fs-only { display: none !important; }
+      #muc-file-viewer-modal.mfv-fullscreen .mfv-fs-hud { display: none !important; }
+      #muc-file-viewer-modal.mfv-dock-hidden .mfv-anno-bar,
+      #muc-file-viewer-modal.mfv-dock-hidden .mfv-zoom-bar { display: none !important; }
+      .mfv-dock-restore {
+        display: none; position: absolute; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        left: 50%; transform: translateX(-50%); z-index: 30;
+        background: rgba(15,23,42,0.88); color: #fff; border: 1px solid rgba(255,255,255,0.22);
+        padding: 7px 16px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer; font-family: inherit;
+      }
+      #muc-file-viewer-modal.mfv-dock-hidden .mfv-dock-restore { display: inline-flex !important; }
       .mfv-fs-hud {
         display: none;
         position: fixed;
@@ -370,8 +412,9 @@
     const HIDE_COLORS = ["#0f172a", "#7f1d1d", "#1e3a8a", "#14532d"];
 
     bodyEl.innerHTML = `
-      <div style="display:flex;flex-direction:column;width:100%;height:100%;">
-        <!-- Zoom & Quick Study Toggle Bar -->
+      <div class="mfv-pdf-root">
+        <button id="mfv-dock-restore" type="button" class="mfv-dock-restore">✏️ ${en ? "Tools & Exit" : "الأدوات والخروج"}</button>
+        <!-- Zoom & Quick Study Toggle Bar (Docked at Bottom) -->
         <div class="mfv-zoom-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12px;font-weight:700;user-select:none;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:6px;">
             <button id="mfv-zout" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">−</button>
@@ -381,8 +424,11 @@
             <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">+</button>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button id="mfv-toggle-tools" type="button" class="mfv-tool-btn ${toolsBarOpen ? "active" : ""}">✏️ ${en ? "Study Tools" : "تظليل وكتابة"}</button>
-            <button id="mfv-peek-all" type="button" class="mfv-tool-btn" title="${en ? "Reveal / Hide all memory boxes" : "كشف / إخفاء مربعات الحفظ"}" style="display:none;">👁 ${en ? "Reveal" : "كشف المخفي"}</button>
+            <button id="mfv-fs-exit-btm" type="button" class="mfv-tool-btn mfv-fs-only" style="background:rgba(239,68,68,0.24);border-color:rgba(248,113,113,0.45);color:#fecaca;">✕ ${en ? "Exit" : "خروج"}</button>
+            <button id="mfv-fs-rot-btm" type="button" class="mfv-tool-btn mfv-fs-only" title="${en ? "Rotate" : "بالعرض"}">↻</button>
+            <button id="mfv-dock-hide-btm" type="button" class="mfv-tool-btn mfv-fs-only" title="${en ? "Minimize" : "إخفاء الشريط"}">⌄</button>
+            <button id="mfv-toggle-tools" type="button" class="mfv-tool-btn ${toolsBarOpen ? "active" : ""}">✏️ ${en ? "Study" : "قلم وتظليل"}</button>
+            <button id="mfv-peek-all" type="button" class="mfv-tool-btn" title="${en ? "Reveal / Hide" : "كشف / إخفاء"}" style="display:none;">👁</button>
           </div>
         </div>
 
@@ -421,7 +467,7 @@
     const hintEl = bodyEl.querySelector("#mfv-hint");
     const fsPeekBtn = modalEl.querySelector("#mfv-fs-peek");
 
-    const baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, isMobileDevice() ? 860 : 940));
+    let baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, isMobileDevice() ? 860 : 940));
     const basePageW = baseViewportW - 16;
     const BASE_PAD_TOP = 12;
     const BASE_GAP = 12;
@@ -779,12 +825,25 @@
     };
 
     // ===== Helper: Hit-test & Coordinate Conversion on Pages =====
+    function isRotatedCss() { return modalEl.classList.contains("mfv-rotated"); }
+    function clientToPageNorm(entry, cx, cy) {
+      const r = entry.wrap.getBoundingClientRect();
+      if (isRotatedCss()) {
+        return {
+          nx: Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height))),
+          ny: Math.max(0, Math.min(1, (r.right - cx) / Math.max(1, r.width)))
+        };
+      }
+      return {
+        nx: Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width))),
+        ny: Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)))
+      };
+    }
     function findEntryAtClient(cx, cy) {
       for (const entry of pageEntries) {
         const r = entry.wrap.getBoundingClientRect();
         if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-          const nx = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
-          const ny = Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)));
+          const { nx, ny } = clientToPageNorm(entry, cx, cy);
           return { entry, nx, ny };
         }
       }
@@ -846,12 +905,12 @@
 
     function getTouchMetrics(touches) {
       const rect = scroller.getBoundingClientRect();
-      const t0 = touches[0];
-      const t1 = touches[1];
+      const t0 = touches[0], t1 = touches[1];
+      const mx = (t0.clientX + t1.clientX) / 2, my = (t0.clientY + t1.clientY) / 2;
       return {
         dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1,
-        midX: (t0.clientX + t1.clientX) / 2 - rect.left,
-        midY: (t0.clientY + t1.clientY) / 2 - rect.top
+        midX: isRotatedCss() ? (my - rect.top) : (mx - rect.left),
+        midY: isRotatedCss() ? (rect.right - mx) : (my - rect.top)
       };
     }
 
@@ -919,9 +978,7 @@
     function moveDrawAt(cx, cy) {
       if (!activeDraw) return;
       const { entry, item, erasing } = activeDraw;
-      const r = entry.wrap.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
-      const ny = Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)));
+      const { nx, ny } = clientToPageNorm(entry, cx, cy);
 
       if (erasing) {
         eraseAt(entry, nx, ny);
@@ -1154,6 +1211,35 @@
       commitZoomAtPoint(1.0, scroller.clientWidth / 2, scroller.clientHeight / 2);
     };
 
+    const fsExitBtm = bodyEl.querySelector("#mfv-fs-exit-btm");
+    if (fsExitBtm) fsExitBtm.onclick = () => modalEl.__mucExitFs && modalEl.__mucExitFs();
+    const fsRotBtm = bodyEl.querySelector("#mfv-fs-rot-btm");
+    if (fsRotBtm) fsRotBtm.onclick = () => modalEl.__mucToggleRot && modalEl.__mucToggleRot();
+    const dhBtm = bodyEl.querySelector("#mfv-dock-hide-btm");
+    if (dhBtm) dhBtm.onclick = () => modalEl.classList.add("mfv-dock-hidden");
+    const drBtm = bodyEl.querySelector("#mfv-dock-restore");
+    if (drBtm) drBtm.onclick = () => modalEl.classList.remove("mfv-dock-hidden");
+
+    modalEl.__mucRefit = () => {
+      const w = scroller.clientWidth || (isRotatedCss() ? window.innerHeight : window.innerWidth);
+      const nextVpW = Math.max(296, Math.min(w, 1020));
+      if (Math.abs(nextVpW / Math.max(1, baseViewportW) - 1) < 0.03) return;
+      baseViewportW = nextVpW;
+      const newPageW = nextVpW - 16;
+      for (const item of pageEntries) {
+        const vp1 = item.page.getViewport({ scale: 1 });
+        item.fitScale1 = newPageW / vp1.width;
+        item.baseW = vp1.width * item.fitScale1;
+        item.baseH = vp1.height * item.fitScale1;
+        item.renderedZoom = 0;
+      }
+      applyLayoutForZoom(zoom);
+      scheduleSharpen(90);
+    };
+    const onResizeOrient = () => setTimeout(() => modalEl.__mucRefit && modalEl.__mucRefit(), 120);
+    window.addEventListener("resize", onResizeOrient);
+    window.addEventListener("orientationchange", onResizeOrient);
+
     updateToolUI();
     applyLayoutForZoom(1.0);
     await sharpenPages(1.0);
@@ -1177,19 +1263,20 @@
         <button id="mfv-fs-peek" type="button" class="mfv-fs-pill" style="display:none;">👁 ${en ? "Reveal" : "كشف"}</button>
       </div>
 
-      <div class="mfv-top-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,0.12);flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-          <button id="mfv-close" type="button" style="background:#334155;color:#fff;border:none;width:34px;height:34px;border-radius:9px;font-size:16px;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>
-          <div style="min-width:0;">
-            <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw;">${safeTitle}</div>
-            <div id="mfv-status" style="font-size:11px;color:#94a3b8;">${en ? "Loading..." : "جاري التحميل..."}</div>
+      <div class="mfv-top-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,0.1);">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+          <button id="mfv-close" type="button" class="mfv-ico-btn" style="font-size:15px;font-weight:800;">✕</button>
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeTitle}</div>
+            <div id="mfv-status" style="font-size:10.5px;color:#94a3b8;">${en ? "Loading..." : "جاري التحميل..."}</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <button id="mfv-desktop-study" type="button" style="display:none;background:#981829;color:#fff;border:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">✏️ ${en ? "Annotate" : "تظليل وكتابة"}</button>
-          <button id="mfv-fullscreen-btn" type="button" title="${en ? "Full Screen" : "ملء الشاشة"}" style="background:#1e293b;color:#f8fafc;border:1px solid rgba(255,255,255,0.18);padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">⛶ ${en ? "Full" : "ملء الشاشة"}</button>
-          <a id="mfv-download" href="${proxyUrl}?dl=1" download style="background:#16a34a;color:#fff;text-decoration:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;">⬇ ${en ? "Save" : "تحميل"}</a>
-          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);text-decoration:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700;">↗ ${en ? "Open" : "خارجي"}</a>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button id="mfv-desktop-study" type="button" class="mfv-ico-btn" style="display:none;" title="${en ? "Study Tools" : "قلم وتظليل"}">✏️</button>
+          <button id="mfv-rotate-btn" type="button" class="mfv-ico-btn" title="${en ? "Landscape" : "عرض بالعرض"}">↻</button>
+          <button id="mfv-fullscreen-btn" type="button" class="mfv-ico-btn" title="${en ? "Full Screen" : "ملء الشاشة"}">⛶</button>
+          <a id="mfv-download" href="${proxyUrl}?dl=1" download class="mfv-ico-btn green" title="${en ? "Download" : "تحميل"}">⬇</a>
+          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" class="mfv-ico-btn" title="${en ? "Open externally" : "فتح خارجي"}">↗</a>
         </div>
       </div>
       <div id="mfv-body" style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#1e293b;">
@@ -1199,18 +1286,26 @@
     document.body.appendChild(modal);
 
     let blobUrl = null;
+    const rotBtn = modal.querySelector("#mfv-rotate-btn");
+    const toggleRot = () => {
+      const next = !modal.classList.contains("mfv-rotated");
+      modal.classList.toggle("mfv-rotated", next);
+      if (rotBtn) rotBtn.classList.toggle("active", next);
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+      setTimeout(() => modal.__mucRefit && modal.__mucRefit(), 50);
+    };
     const exitFs = () => {
-      modal.classList.remove("mfv-fullscreen");
-      if (document.fullscreenElement) {
-        try { document.exitFullscreen().catch(() => {}); } catch {}
-      }
+      modal.classList.remove("mfv-fullscreen", "mfv-dock-hidden");
+      setTimeout(() => modal.__mucRefit && modal.__mucRefit(), 40);
     };
     const enterFs = () => {
       modal.classList.add("mfv-fullscreen");
-      if (modal.requestFullscreen) {
-        try { modal.requestFullscreen().catch(() => {}); } catch {}
-      }
+      modal.classList.remove("mfv-dock-hidden");
+      setTimeout(() => modal.__mucRefit && modal.__mucRefit(), 40);
     };
+    modal.__mucExitFs = exitFs;
+    modal.__mucToggleRot = toggleRot;
+    if (rotBtn) rotBtn.onclick = toggleRot;
     const cleanup = () => {
       exitFs();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
