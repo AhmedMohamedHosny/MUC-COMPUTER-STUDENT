@@ -1799,7 +1799,8 @@ async function handleOfflineQrTicket(parsed) {
   const ticket = {
     sessionId: parsed.sessionId,
     courseId: parsed.courseId || "",
-    token: parsed.token,
+    token: parsed.token || "",
+    pin: parsed.pin || "",
     lec: Number(parsed.lec) || 1,
     scannedAt: Number(parsed.ts) || Date.now(),
     studentId: sid,
@@ -1913,6 +1914,7 @@ function parseScannedQr(rawText) {
           offline: true,
           sessionId,
           token,
+          pin: (u.searchParams.get("pin") || "").replace(/\D/g, ""),
           courseId: u.searchParams.get("course") || "",
           lec: Number(u.searchParams.get("lec")) || 1,
           ts: Number(u.searchParams.get("ts")) || Date.now()
@@ -1986,8 +1988,68 @@ async function startQrCamera() {
   }
 }
 
+async function saveOfflinePinTicket(pin, sessionId = "", courseId = "") {
+  const cleanPin = String(pin || "").replace(/\D/g, "");
+  if (cleanPin.length !== 6) return false;
+  const sid = (hubData && hubData.student && hubData.student.id) || getLockedSid();
+  if (!sid) return false;
+
+  const ticket = {
+    sessionId: String(sessionId || ""),
+    courseId: String(courseId || ""),
+    token: "",
+    pin: cleanPin,
+    lec: 1,
+    scannedAt: Date.now(),
+    studentId: sid,
+    deviceId: getDeviceId(),
+    deviceName: (navigator.userAgent || "").slice(0, 110),
+    lat: attGeo && attGeo.ok ? attGeo.lat : null,
+    lng: attGeo && attGeo.ok ? attGeo.lng : null
+  };
+
+  if (typeof _readOfflineTickets === "function" && typeof _writeOfflineTickets === "function") {
+    const list = _readOfflineTickets().filter((t) => !(t.pin === ticket.pin && t.studentId === ticket.studentId));
+    list.push(ticket);
+    _writeOfflineTickets(list);
+  } else {
+    try {
+      const k = "muc_offline_att_tickets_v1";
+      const arr = JSON.parse(localStorage.getItem(k) || "[]");
+      arr.push(ticket);
+      localStorage.setItem(k, JSON.stringify(arr.slice(-30)));
+    } catch {}
+  }
+
+  const cObj = (hubData?.courses || []).find((c) => String(c.id) === String(courseId));
+  attError = "";
+  attReceipt = {
+    ok: true,
+    offlineQueued: true,
+    recordId: "OFF-" + cleanPin,
+    sessionId: ticket.sessionId || ("pin_" + cleanPin),
+    courseId: ticket.courseId,
+    courseName: cObj ? cObj.courseName : (lang === "en" ? "Offline Lecture Session" : "جلسة محاضرة أوفلاين"),
+    recordedAtMs: ticket.scannedAt
+  };
+  clearAttTimer();
+  attStep = 4;
+  renderAttendance();
+  showToast(
+    lang === "en"
+      ? "⏳ Saved offline! Your attendance will sync automatically once internet returns."
+      : "⏳ تم حفظ حضورك أوفلاين بنجاح! سيُرفع ويُعتمد تلقائياً فور عودة الإنترنت.",
+    "success"
+  );
+  return true;
+}
+
 async function confirmAttendanceSubmit() {
   attError = "";
+  if (!navigator.onLine) {
+    await saveOfflinePinTicket(attPin, attSessionId, attCourseId);
+    return;
+  }
   const btn = document.getElementById("att-confirm-btn");
   if (btn) { btn.disabled = true; btn.textContent = t("verifying"); }
   try {
@@ -2044,6 +2106,11 @@ async function confirmAttendanceSubmit() {
     attStep = 4;
     renderAttendance();
   } catch (e) {
+    const isNetErr = !navigator.onLine || e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e && e.message || ""));
+    if (isNetErr && String(attPin || "").replace(/\D/g, "").length === 6) {
+      await saveOfflinePinTicket(attPin, attSessionId, attCourseId);
+      return;
+    }
     attError = e.message;
     renderAttendance();
   }

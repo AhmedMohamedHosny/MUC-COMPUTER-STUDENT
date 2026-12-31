@@ -1,25 +1,25 @@
 {
-  "name": "????? ?????? ? ?????? ????? ??????? MUC",
+  "name": "بوابة الطالب — كلية الحاسبات MUC",
   "short_name": "MUC CSAI",
-  "description": "منظومة تسجيل الحضور الذكي - جامعة مايو بالقاهرة",
+  "description": "بوابة الطالب الذكية ومنظومة الحضور والمذاكرة — جامعة مايو بالقاهرة",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#4A040A",
-  "theme_color": "#4A040A",
+  "background_color": "#531210",
+  "theme_color": "#531210",
   "orientation": "any",
   "icons": [
     {
       "src": "./assets/images/logo.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "./assets/images/logo.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

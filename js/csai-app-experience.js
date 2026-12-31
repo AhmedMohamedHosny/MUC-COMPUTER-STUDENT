@@ -13,7 +13,7 @@
     const st = document.createElement("style");
     st.id = "muc-app-exp-style";
     st.textContent = `
-      /* ===== 1) Pro 2-Second App Launch Splash Screen ===== */
+      /* ===== 1) Flagship Cinematic Launch Splash Screen (v10.3) ===== */
       #muc-splash-screen {
         position: fixed;
         inset: 0;
@@ -23,24 +23,44 @@
         align-items: center;
         justify-content: center;
         background:
-          radial-gradient(circle at 50% 35%, rgba(185, 28, 56, 0.42), transparent 62%),
-          linear-gradient(160deg, #8b1224 0%, #6d0d1c 52%, #4a0712 100%);
+          radial-gradient(circle at 50% 34%, rgba(212, 168, 83, 0.18), transparent 46%),
+          radial-gradient(circle at 50% 42%, rgba(165, 22, 42, 0.55), transparent 68%),
+          linear-gradient(165deg, #680d18 0%, #531210 48%, #2e0709 100%);
         color: #fff;
         overflow: hidden;
-        transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 0.46s cubic-bezier(0.22, 1, 0.36, 1), transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #muc-splash-screen.muc-splash-exit {
         opacity: 0;
-        transform: scale(1.045);
+        transform: scale(1.06);
         pointer-events: none;
       }
       .muc-wave-pattern {
         position: absolute;
         inset: 0;
-        opacity: 0.14;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M0 120 A120 120 0 0 1 120 0 M0 80 A80 80 0 0 1 80 0 M0 40 A40 40 0 0 1 40 0 M40 120 A80 80 0 0 1 120 40 M80 120 A40 40 0 0 1 120 80' fill='none' stroke='%23ffffff' stroke-width='1.4'/%3E%3C/svg%3E");
-        background-size: 130px 130px;
+        opacity: 0.11;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M0 120 A120 120 0 0 1 120 0 M0 80 A80 80 0 0 1 80 0 M0 40 A40 40 0 0 1 40 0 M40 120 A80 80 0 0 1 120 40 M80 120 A40 40 0 0 1 120 80' fill='none' stroke='%23f3d285' stroke-width='1.2'/%3E%3C/svg%3E");
+        background-size: 135px 135px;
         pointer-events: none;
+      }
+      .muc-splash-orb {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(54px);
+        pointer-events: none;
+        opacity: 0.45;
+      }
+      .muc-splash-orb.o1 {
+        width: 260px; height: 260px;
+        top: -60px; left: -60px;
+        background: radial-gradient(circle, rgba(243, 210, 133, 0.38), transparent 70%);
+        animation: mucOrbFloat 6s ease-in-out infinite alternate;
+      }
+      .muc-splash-orb.o2 {
+        width: 280px; height: 280px;
+        bottom: -80px; right: -60px;
+        background: radial-gradient(circle, rgba(185, 28, 56, 0.52), transparent 70%);
+        animation: mucOrbFloat 7s ease-in-out infinite alternate-reverse;
       }
       .muc-splash-center {
         position: relative;
@@ -53,86 +73,132 @@
       }
       .muc-splash-badge-wrap {
         position: relative;
-        width: 96px;
-        height: 96px;
+        width: 118px;
+        height: 118px;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-bottom: 22px;
+        margin-bottom: 24px;
         animation: mucSplashPop 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .muc-splash-halo {
+        position: absolute;
+        inset: -8px;
+        border-radius: 34px;
+        background: conic-gradient(from 0deg, transparent 0deg, rgba(243, 210, 133, 0.75) 65deg, transparent 140deg, rgba(255, 255, 255, 0.38) 230deg, transparent 360deg);
+        animation: mucHaloSpin 3.2s linear infinite;
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        padding: 2px;
       }
       .muc-splash-ring {
         position: absolute;
-        inset: -10px;
-        border-radius: 32px;
-        border: 1.5px solid rgba(255, 255, 255, 0.28);
-        animation: mucRingPulse 1.5s ease-out infinite;
+        inset: -16px;
+        border-radius: 38px;
+        border: 1.5px solid rgba(243, 210, 133, 0.34);
+        animation: mucRingPulse 1.7s ease-out infinite;
       }
       .muc-splash-badge {
-        width: 90px;
-        height: 90px;
-        border-radius: 26px;
-        background: rgba(255, 255, 255, 0.14);
-        border: 1.5px solid rgba(255, 255, 255, 0.32);
-        backdrop-filter: blur(14px);
+        width: 108px;
+        height: 108px;
+        border-radius: 30px;
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(83, 18, 16, 0.68));
+        border: 1.5px solid rgba(243, 210, 133, 0.42);
+        backdrop-filter: blur(18px);
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255,255,255,0.35);
+        padding: 10px;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.32);
       }
       .muc-splash-badge img {
-        width: 58px;
-        height: 58px;
+        width: 100%;
+        height: auto;
+        max-height: 76px;
         border-radius: 14px;
-        object-fit: cover;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.22);
+        object-fit: contain;
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
+      }
+      .muc-splash-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(243, 210, 133, 0.14);
+        border: 1px solid rgba(243, 210, 133, 0.34);
+        color: #f7dfa0;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.7px;
+        margin-bottom: 10px;
+        animation: mucFadeUp 0.55s 0.12s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       .muc-splash-title {
-        font-size: 23px;
-        font-weight: 800;
-        letter-spacing: 0.2px;
+        font-size: 24px;
+        font-weight: 900;
+        letter-spacing: 0.3px;
         margin: 0 0 6px;
-        animation: mucFadeUp 0.6s 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+        background: linear-gradient(90deg, #ffffff 0%, #f9e4ad 50%, #ffffff 100%);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: mucFadeUp 0.6s 0.18s cubic-bezier(0.16, 1, 0.3, 1) both, mucTextShimmer 2.4s linear infinite;
       }
       .muc-splash-sub {
         font-size: 14px;
-        color: rgba(255, 232, 236, 0.88);
-        font-weight: 600;
+        color: rgba(255, 236, 240, 0.9);
+        font-weight: 700;
         margin: 0 0 26px;
-        animation: mucFadeUp 0.6s 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation: mucFadeUp 0.6s 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       .muc-splash-loader {
-        width: 156px;
-        height: 3.5px;
+        width: 172px;
+        height: 4px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.16);
         overflow: hidden;
-        animation: mucFadeUp 0.5s 0.4s both;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+        animation: mucFadeUp 0.5s 0.36s both;
       }
       .muc-splash-bar {
         height: 100%;
         width: 0%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #f3d285, #ffffff, #f3d285);
-        animation: mucBarFill 1.55s 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        background: linear-gradient(90deg, #d4a853, #fff6db, #d4a853);
+        box-shadow: 0 0 12px rgba(243, 210, 133, 0.7);
+        animation: mucBarFill 1.45s 0.16s cubic-bezier(0.4, 0, 0.2, 1) forwards;
       }
       .muc-splash-foot {
         position: absolute;
-        bottom: 26px;
+        bottom: calc(24px + env(safe-area-inset-bottom, 0px));
         z-index: 2;
-        font-size: 12px;
-        letter-spacing: 0.5px;
-        color: rgba(255, 255, 255, 0.65);
-        font-weight: 600;
-        animation: mucFadeUp 0.6s 0.45s both;
+        font-size: 11.5px;
+        letter-spacing: 0.45px;
+        color: rgba(255, 240, 220, 0.68);
+        font-weight: 700;
+        animation: mucFadeUp 0.6s 0.42s both;
       }
       @keyframes mucSplashPop {
-        0% { opacity: 0; transform: scale(0.65) translateY(16px); }
+        0% { opacity: 0; transform: scale(0.62) translateY(18px); }
         100% { opacity: 1; transform: scale(1) translateY(0); }
       }
+      @keyframes mucHaloSpin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
       @keyframes mucRingPulse {
-        0% { transform: scale(0.96); opacity: 0.65; }
-        100% { transform: scale(1.18); opacity: 0; }
+        0% { transform: scale(0.95); opacity: 0.7; }
+        100% { transform: scale(1.22); opacity: 0; }
+      }
+      @keyframes mucOrbFloat {
+        0% { transform: translate(0, 0) scale(1); }
+        100% { transform: translate(22px, 16px) scale(1.08); }
+      }
+      @keyframes mucTextShimmer {
+        0% { background-position: 0% center; }
+        100% { background-position: 200% center; }
       }
       @keyframes mucFadeUp {
         0% { opacity: 0; transform: translateY(12px); }
@@ -140,7 +206,7 @@
       }
       @keyframes mucBarFill {
         0% { width: 0%; }
-        65% { width: 78%; }
+        65% { width: 80%; }
         100% { width: 100%; }
       }
 
@@ -454,25 +520,29 @@
     sp.dir = en ? "ltr" : "rtl";
     sp.innerHTML = `
       <div class="muc-wave-pattern"></div>
+      <div class="muc-splash-orb o1"></div>
+      <div class="muc-splash-orb o2"></div>
       <div class="muc-splash-center">
         <div class="muc-splash-badge-wrap">
           <div class="muc-splash-ring"></div>
+          <div class="muc-splash-halo"></div>
           <div class="muc-splash-badge">
             <img src="./assets/images/logo.png" alt="MUC" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
-            <div style="display:none;width:54px;height:54px;border-radius:14px;background:#961425;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;">M</div>
+            <div style="display:none;width:58px;height:58px;border-radius:16px;background:#8b1a2b;align-items:center;justify-content:center;font-weight:900;font-size:26px;color:#fff;">M</div>
           </div>
         </div>
+        <div class="muc-splash-pill">CSAI · MUC 2026</div>
         <h1 class="muc-splash-title">May University in Cairo</h1>
         <p class="muc-splash-sub">${en ? "Faculty of Computers &amp; Artificial Intelligence" : "كلية الحاسبات والذكاء الاصطناعي"}</p>
         <div class="muc-splash-loader"><div class="muc-splash-bar"></div></div>
       </div>
-      <div class="muc-splash-foot">${en ? "Smart Student Portal · MUC" : "بوابة الطالب الذكية · جامعة مايو"}</div>
+      <div class="muc-splash-foot">${en ? "Smart Student Portal · Offline Ready" : "بوابة الطالب الذكية · تعمل أوفلاين"}</div>
     `;
     document.body.appendChild(sp);
     setTimeout(() => {
       sp.classList.add("muc-splash-exit");
-      setTimeout(() => { if (sp.parentNode) sp.remove(); }, 520);
-    }, 1750);
+      setTimeout(() => { if (sp.parentNode) sp.remove(); }, 480);
+    }, 1550);
   }
 
   window.mucOpenForgotModal = function () {
