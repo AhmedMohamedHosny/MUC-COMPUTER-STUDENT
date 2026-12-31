@@ -1,12 +1,12 @@
-﻿const CACHE_NAME = "muc-csai-student-v9.9";
+﻿const CACHE_NAME = "muc-csai-student-v10.0";
 const ASSETS = [
   "./",
-  "./index.html", "./csai-storage-manager.js", "./csai-app-ux.js", "./csai-offline-batch.js", "./csai-native-polish.js", "./csai-app-experience.js", "./csai-file-viewer.js", "./csai-footer-legal.js",
-  "./styles.css",
-  "./config.js",
-  "./csai-student-hub.js",
+  "./index.html", "./js/csai-storage-manager.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
+  "./assets/css/styles.css",
+  "./js/config.js",
+  "./js/csai-student-hub.js",
   "./manifest.json",
-  "./logo.png"
+  "./assets/images/logo.png"
 ];
 
 self.addEventListener("install", (e) => {

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>بوابة الطالب — جامعة مايو بالقاهرة</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="icon" type="image/png" href="./assets/images/logo.png" />
   <meta name="theme-color" content="#F6F7F9" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./assets/css/styles.css" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
 <body>
@@ -18,7 +18,7 @@
     <div class="loading-state">جاري تحميل البوابة...</div>
   </div>
 
-  <script type="module" src="./csai-student-hub.js"></script>
+  <script type="module" src="./js/csai-student-hub.js"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -26,12 +26,12 @@
       });
     }
   </script>
-  <script src="./csai-file-viewer.js"></script>
-  <script src="./csai-footer-legal.js"></script>
-  <script src="./csai-app-experience.js"></script>
-  <script src="./csai-native-polish.js"></script>
-  <script src="./csai-offline-batch.js"></script>
-  <script src="./csai-app-ux.js"></script>
-  <script src="./csai-storage-manager.js"></script>
+  <script src="./js/csai-file-viewer.js"></script>
+  <script src="./js/csai-footer-legal.js"></script>
+  <script src="./js/csai-app-experience.js"></script>
+  <script src="./js/csai-native-polish.js"></script>
+  <script src="./js/csai-offline-batch.js"></script>
+  <script src="./js/csai-app-ux.js"></script>
+  <script src="./js/csai-storage-manager.js"></script>
 </body>
 </html>

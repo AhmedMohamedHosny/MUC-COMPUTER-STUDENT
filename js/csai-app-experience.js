@@ -458,7 +458,7 @@
         <div class="muc-splash-badge-wrap">
           <div class="muc-splash-ring"></div>
           <div class="muc-splash-badge">
-            <img src="./logo.png" alt="MUC" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+            <img src="./assets/images/logo.png" alt="MUC" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
             <div style="display:none;width:54px;height:54px;border-radius:14px;background:#961425;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;">M</div>
           </div>
         </div>

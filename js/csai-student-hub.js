@@ -782,7 +782,7 @@ function checkAndNotifyNewUpdates(studentId) {
       try {
         new Notification(lang === "en" ? "MUC CSAI Student Portal" : "بوابة الطالب — حاسبات MUC", {
           body: `${highlight.title}\n${highlight.sub}`,
-          icon: "./logo.png"
+          icon: "./assets/images/logo.png"
         });
       } catch {}
     }
@@ -936,7 +936,7 @@ function mountShell(activeNavKey, innerScreenHtml) {
     <header class="portal-topbar">
       <div class="topbar-inner">
         <button type="button" class="topbar-brand" data-nav="home">
-          <img src="./logo.png" alt="MUC" />
+          <img src="./assets/images/logo.png" alt="MUC" />
           <div class="topbar-brand-txt">
             <span class="tb-title">${lang === "en" ? "May University" : "جامعة مايو بالقاهرة"}</span>
             <span class="tb-sub">${lang === "en" ? "Computers & AI" : "كلية الحاسبات والذكاء الاصطناعي"}</span>
@@ -1039,7 +1039,7 @@ function renderLogin(errMsg = "") {
 
           <div class="mnl-logo-glass">
             <div class="mnl-logo-inner">
-              <img src="./logo.png" alt="MUC" />
+              <img src="./assets/images/logo.png" alt="MUC" />
             </div>
           </div>
 
