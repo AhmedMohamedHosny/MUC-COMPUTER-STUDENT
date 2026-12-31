@@ -1593,7 +1593,7 @@ function renderCourseDetail() {
               <h2 class="acc-title">${esc(secTitle)}</h2>
             </div>
             <span class="acc-arrow-pill ${isCollapsed ? "collapsed" : ""}" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
             </span>
           </button>
           ${isCollapsed ? "" : `
@@ -1776,13 +1776,149 @@ function renderCourseDetail() {
 // =========================================================
 // SCREEN 4: ATTENDANCE (3 Steps: Location -> Code/QR -> Visual Shape -> Receipt)
 // =========================================================
+
+// =========================================================
+// MUC_OFFLINE_ATT_V102: Full Offline QR Attendance Ticket Queue & Auto-Sync
+// =========================================================
+const OFF_TICKET_KEY = "muc_offline_att_tickets_v1";
+
+function _readOfflineTickets() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(OFF_TICKET_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function _writeOfflineTickets(arr) {
+  try { localStorage.setItem(OFF_TICKET_KEY, JSON.stringify(arr.slice(-30))); } catch {}
+}
+
+async function handleOfflineQrTicket(parsed) {
+  const sid = (hubData && hubData.student && hubData.student.id) || getLockedSid();
+  if (!sid) return renderLogin();
+  const ticket = {
+    sessionId: parsed.sessionId,
+    courseId: parsed.courseId || "",
+    token: parsed.token,
+    lec: Number(parsed.lec) || 1,
+    scannedAt: Number(parsed.ts) || Date.now(),
+    studentId: sid,
+    deviceId: getDeviceId(),
+    deviceName: (navigator.userAgent || "").slice(0, 110),
+    lat: attGeo && attGeo.ok ? attGeo.lat : null,
+    lng: attGeo && attGeo.ok ? attGeo.lng : null
+  };
+
+  // Persist locally first so even if internet is off or drops mid-request, student attendance is 100% safe
+  const list = _readOfflineTickets().filter((t) => !(t.sessionId === ticket.sessionId && t.studentId === ticket.studentId));
+  list.push(ticket);
+  _writeOfflineTickets(list);
+
+  if (navigator.onLine) {
+    try {
+      const res = await fetch(`${API}/api/attendance/offline-redeem`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ticket)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        _writeOfflineTickets(_readOfflineTickets().filter((t) => !(t.sessionId === ticket.sessionId && t.studentId === ticket.studentId)));
+        attReceipt = {
+          ...data,
+          courseName: data.courseName || (hubData?.courses || []).find((c) => String(c.id) === String(ticket.courseId))?.courseName || ""
+        };
+        attStep = 4;
+        renderAttendance();
+        showToast(data.message || (lang === "en" ? "Offline attendance recorded!" : "تم تسجيل حضورك الأوفلاين بنجاح!"), "success");
+        return;
+      }
+      if (res.status === 400 || res.status === 403) {
+        _writeOfflineTickets(_readOfflineTickets().filter((t) => !(t.sessionId === ticket.sessionId && t.studentId === ticket.studentId)));
+        attError = data.error || (lang === "en" ? "Invalid offline QR code." : "رمز الباركود الأوفلاين غير صالح.");
+        renderAttendance();
+        showToast(attError, "danger");
+        return;
+      }
+    } catch (_) {}
+  }
+
+  // Saved offline -> show instant confirmation & auto-sync when online!
+  const cObj = (hubData?.courses || []).find((c) => String(c.id) === String(ticket.courseId));
+  attReceipt = {
+    ok: true,
+    offlineQueued: true,
+    sessionId: ticket.sessionId,
+    courseId: ticket.courseId,
+    courseName: cObj ? cObj.courseName : "",
+    recordedAtMs: ticket.scannedAt
+  };
+  attStep = 4;
+  renderAttendance();
+  showToast(
+    lang === "en"
+      ? "⏳ Saved offline! Your attendance will sync automatically once internet returns."
+      : "⏳ تم حفظ حضورك أوفلاين بنجاح! سيُرفع ويُعتمد تلقائياً فور عودة الإنترنت.",
+    "success"
+  );
+}
+
+async function syncPendingOfflineTickets() {
+  if (!navigator.onLine) return;
+  const tickets = _readOfflineTickets();
+  if (!tickets.length) return;
+  const remaining = [];
+  let syncedCount = 0;
+
+  for (const tkt of tickets) {
+    try {
+      const res = await fetch(`${API}/api/attendance/offline-redeem`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(tkt)
+      });
+      if (res.ok) {
+        syncedCount++;
+      } else if (res.status === 400 || res.status === 403) {
+        // drop permanently invalid/rejected ticket
+      } else {
+        remaining.push(tkt);
+      }
+    } catch {
+      remaining.push(tkt);
+    }
+  }
+  _writeOfflineTickets(remaining);
+  if (syncedCount > 0) {
+    showToast(
+      lang === "en"
+        ? `✅ Synced ${syncedCount} offline attendance ticket(s) automatically!`
+        : `✅ تم رفع واعتماد (${syncedCount}) تذكرة حضور أوفلاين تلقائياً!`,
+      "success"
+    );
+  }
+}
+window.addEventListener("online", () => { syncPendingOfflineTickets(); });
+
 function parseScannedQr(rawText) {
   const txt = String(rawText || "").trim();
-  if (/^https?:\/\//i.test(txt) || txt.includes("pin=")) {
+  if (/^https?:\/\//i.test(txt) || txt.includes("pin=") || txt.includes("offline=1")) {
     try {
       const u = new URL(txt.startsWith("http") ? txt : "https://x.local/" + txt);
-      const pin = (u.searchParams.get("pin") || "").replace(/\D/g, "");
+      const isOff = u.searchParams.get("offline") === "1";
+      const token = (u.searchParams.get("token") || "").trim();
       const sessionId = u.searchParams.get("session") || u.searchParams.get("sessionId") || "";
+      if (isOff && sessionId && token) {
+        return {
+          offline: true,
+          sessionId,
+          token,
+          courseId: u.searchParams.get("course") || "",
+          lec: Number(u.searchParams.get("lec")) || 1,
+          ts: Number(u.searchParams.get("ts")) || Date.now()
+        };
+      }
+      const pin = (u.searchParams.get("pin") || "").replace(/\D/g, "");
       const pulse = u.searchParams.get("pulse") || "";
       if (pin.length === 6) return { pin, sessionId, pulse };
     } catch {}
@@ -1829,6 +1965,11 @@ async function startQrCamera() {
       async (decoded) => {
         const parsed = parseScannedQr(decoded);
         if (!parsed) return;
+        if (parsed.offline) {
+          await stopQrCamera();
+          await handleOfflineQrTicket(parsed);
+          return;
+        }
         attPin = parsed.pin;
         if (parsed.sessionId) attSessionId = parsed.sessionId;
         if (parsed.pulse) attPulse = parsed.pulse;
@@ -2850,13 +2991,25 @@ async function bootstrap() {
   const qSession = params.get("session");
   const qPin = params.get("pin");
   const qPulse = params.get("pulse");
+  const qOff = params.get("offline") === "1";
+  const qToken = params.get("token") || "";
+  const qCourse = params.get("course") || "";
+  const qLec = Number(params.get("lec")) || 1;
+  const qTs = Number(params.get("ts")) || Date.now();
 
   const locked = getLockedSid();
   if (!locked) return renderLogin();
   try {
     await fetchHub(locked);
-    if (qSession && qPin) startAttendanceFlow(null, { sessionId: qSession, pin: qPin, pulse: qPulse || "" });
-    else render();
+    syncPendingOfflineTickets();
+    if (qOff && qSession && qToken) {
+      route = "attend";
+      await handleOfflineQrTicket({ offline: true, sessionId: qSession, token: qToken, courseId: qCourse, lec: qLec, ts: qTs });
+    } else if (qSession && qPin) {
+      startAttendanceFlow(null, { sessionId: qSession, pin: qPin, pulse: qPulse || "" });
+    } else {
+      render();
+    }
   } catch (e) {
     renderLogin(e.message);
   }

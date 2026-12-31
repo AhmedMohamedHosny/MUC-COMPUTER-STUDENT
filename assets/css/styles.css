@@ -2116,3 +2116,34 @@ html[dir="ltr"] .acc-arrow-pill.collapsed svg {
     width: auto !important;
   }
 }
+
+
+/* MUC_SLEEK_SVG_V102: Refined circular soft-crimson SVG chevron for course accordions */
+.acc-arrow-pill {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 999px !important;
+  background: rgba(139, 26, 43, 0.08) !important;
+  border: 1px solid rgba(139, 26, 43, 0.16) !important;
+  color: var(--primary, #8b1a2b) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.acc-head:hover .acc-arrow-pill {
+  background: rgba(139, 26, 43, 0.15) !important;
+  box-shadow: 0 2px 8px rgba(139, 26, 43, 0.14);
+}
+.acc-arrow-pill.collapsed {
+  background: var(--surface-subtle, #f1f5f9) !important;
+  border-color: var(--border, #e2e8f0) !important;
+  color: var(--text-sub, #64748b) !important;
+}
+body.dark .acc-arrow-pill {
+  background: rgba(244, 114, 182, 0.12) !important;
+  border-color: rgba(244, 114, 182, 0.24) !important;
+  color: #fda4af !important;
+}
+body.dark .acc-arrow-pill.collapsed {
+  background: rgba(148, 163, 184, 0.12) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  color: #94a3b8 !important;
+}

@@ -1292,10 +1292,10 @@
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <button id="mfv-desktop-study" type="button" class="mfv-ico-btn" style="display:none;" title="${en ? "Study Tools" : "قلم وتظليل"}">✏️</button>
-          <button id="mfv-rotate-btn" type="button" class="mfv-ico-btn" title="${en ? "Landscape" : "عرض بالعرض"}">↻</button>
-          <button id="mfv-fullscreen-btn" type="button" class="mfv-ico-btn" title="${en ? "Full Screen" : "ملء الشاشة"}">⛶</button>
-          <a id="mfv-download" href="${proxyUrl}?dl=1" download class="mfv-ico-btn green" title="${en ? "Download" : "تحميل"}">⬇</a>
-          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" class="mfv-ico-btn" title="${en ? "Open externally" : "فتح خارجي"}">↗</a>
+          <button id="mfv-rotate-btn" type="button" class="mfv-ico-btn" title="${en ? "Landscape" : "عرض بالعرض"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg></button>
+          <button id="mfv-fullscreen-btn" type="button" class="mfv-ico-btn" title="${en ? "Full Screen" : "ملء الشاشة"}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+          <a id="mfv-download" href="${proxyUrl}?dl=1" download class="mfv-ico-btn green" title="${en ? "Download" : "تحميل"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></a>
+          <a id="mfv-newtab" href="${proxyUrl}" target="_blank" rel="noopener" class="mfv-ico-btn" title="${en ? "Open externally" : "فتح خارجي"}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
         </div>
       </div>
       <div id="mfv-body" style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#1e293b;">
