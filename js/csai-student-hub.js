@@ -1511,18 +1511,70 @@ function localizeSectionTitle(sec) {
   return sec.title;
 }
 
+
+// MUC_LOCAL_FILE_HISTORY_V108: 100% Local "Last Opened File" Tracker (Zero D1 Writes!)
+const FILE_OPEN_KEY = "muc_file_last_opened_v1";
+function _getFileOpenMap() {
+  try { return JSON.parse(localStorage.getItem(FILE_OPEN_KEY) || "{}") || {}; } catch { return {}; }
+}
+window.mucRecordFileOpened = function (fileKeyOrUrl) {
+  if (!fileKeyOrUrl) return;
+  try {
+    const map = _getFileOpenMap();
+    const raw = String(fileKeyOrUrl);
+    const idM = raw.match(/\/files\/([dw])\/([^/?#]+)/i) || raw.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+    const k = idM ? (idM[2] || idM[1]) : raw;
+    map[k] = Date.now();
+    localStorage.setItem(FILE_OPEN_KEY, JSON.stringify(map));
+  } catch {}
+};
+function getFileLastOpenedMs(m) {
+  const map = _getFileOpenMap();
+  const raw = String(m.fileUrl || "");
+  const gdId = extractGDriveId(raw);
+  const wM = raw.match(/\/api\/lms\/files\/([^/?#]+)/i);
+  const key = gdId || (wM ? decodeURIComponent(wM[1]) : raw);
+  return Number(map[key] || map[m.id] || 0);
+}
+function formatAgoShort(tsMs) {
+  if (!tsMs) return "";
+  const diff = Math.max(0, Date.now() - tsMs);
+  const mins = Math.floor(diff / 60000);
+  const hrs = Math.floor(mins / 60);
+  const days = Math.floor(hrs / 24);
+  if (lang === "en") {
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    if (hrs < 24) return `${hrs}h ago`;
+    if (days < 7) return `${days}d ago`;
+    return formatShortDate(tsMs);
+  }
+  if (mins < 1) return "الآن";
+  if (mins < 60) return `منذ ${mins} د`;
+  if (hrs < 24) return `منذ ${hrs} س`;
+  if (days < 7) return `منذ ${days} يوم`;
+  return formatShortDate(tsMs);
+}
+
 function renderMaterialRow(m) {
   const links = resolveMaterialLinks(m);
   const badge = getFileBadgeInfo(m);
   const dlLabel = links.isVideo ? (lang === "en" ? "Watch" : "مشاهدة") : (lang === "en" ? "Download" : "تحميل");
   const prevLabel = lang === "en" ? "Preview" : "معاينة";
+  const isUpdated = Number(m.updatedAt) > Number(m.createdAt || 0) + 60000;
+  const lastOpenMs = getFileLastOpenedMs(m);
+  const lastOpenTxt = lastOpenMs ? (lang === "en" ? `Last opened: ${formatAgoShort(lastOpenMs)}` : `آخر فتح: ${formatAgoShort(lastOpenMs)}`) : "";
+  const subBase = m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "");
+  const updatedPill = isUpdated
+    ? `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(2,132,199,0.12);color:#0369a1;border:1px solid rgba(2,132,199,0.28);padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;margin-inline-start:6px;">${lang === "en" ? "Updated" : "محدّث من الدكتور"}</span>`
+    : "";
   return `
     <div class="mat-row">
-      <a class="mat-main-link" href="${esc(links.downloadUrl)}" target="_blank" rel="noopener">
+      <a class="mat-main-link" href="${esc(links.downloadUrl)}" target="_blank" rel="noopener" onclick="window.mucRecordFileOpened && window.mucRecordFileOpened('${esc(links.downloadUrl)}')">
         <span class="file-badge ${badge.cls}">${badge.label}</span>
         <div class="row-main">
-          <span class="mat-title">${esc(m.title)}</span>
-          <span class="mat-sub">${m.description ? esc(m.description) : (m.createdAt ? formatShortDate(m.createdAt) : "")}</span>
+          <span class="mat-title">${esc(m.title)}${updatedPill}</span>
+          <span class="mat-sub">${subBase}${lastOpenTxt ? `${subBase ? " · " : ""}<span style="color:var(--primary,#8b1a2b);font-weight:700;">${esc(lastOpenTxt)}</span>` : ""}</span>
         </div>
       </a>
       <div class="mat-actions">

@@ -1265,6 +1265,7 @@
   }
 
   async function openInAppViewer(proxyUrl, title) {
+    if (typeof window.mucRecordFileOpened === "function") window.mucRecordFileOpened(proxyUrl);
     injectViewerStyles();
     const prev = document.getElementById("muc-file-viewer-modal");
     if (prev) prev.remove();
