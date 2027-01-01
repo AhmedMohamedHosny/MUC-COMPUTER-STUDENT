@@ -464,7 +464,7 @@
 
         <!-- PDF Viewport -->
         <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:0;background:#1e293b;overscroll-behavior:contain;">
-          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
+          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;margin:0 auto;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
         </div>
       </div>
     `;
@@ -479,7 +479,7 @@
     const hintEl = bodyEl.querySelector("#mfv-hint");
     const fsPeekBtn = modalEl.querySelector("#mfv-fs-peek");
 
-    let baseViewportW = Math.max(296, Math.min(scroller.clientWidth || window.innerWidth, isMobileDevice() ? 860 : 940));
+    let baseViewportW = Math.max(296, isMobileDevice() ? Math.min(scroller.clientWidth || window.innerWidth, 860) : Math.max(940, (scroller.clientWidth || window.innerWidth) - 24));
     const basePageW = baseViewportW - 16;
     const BASE_PAD_TOP = 12;
     const BASE_GAP = 12;
@@ -694,15 +694,16 @@
         if (Math.abs(item.renderedZoom - targetZoom) < 0.04) continue;
 
         const viewport = item.page.getViewport({ scale: item.fitScale1 * targetZoom });
-        const pixelW = Math.max(1, Math.floor(viewport.width * dpr));
-        const pixelH = Math.max(1, Math.floor(viewport.height * dpr));
+        const safeDpr = Math.min(dpr, 3400 / Math.max(1, viewport.width, viewport.height));
+        const pixelW = Math.max(1, Math.floor(viewport.width * safeDpr));
+        const pixelH = Math.max(1, Math.floor(viewport.height * safeDpr));
 
         const off = document.createElement("canvas");
         off.width = pixelW;
         off.height = pixelH;
         const offCtx = off.getContext("2d");
         offCtx.direction = "ltr";
-        offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        offCtx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
 
         await item.page.render({ canvasContext: offCtx, viewport }).promise;
         if (myToken !== renderToken) return;
@@ -1241,7 +1242,7 @@
 
     modalEl.__mucRefit = () => {
       const w = scroller.clientWidth || (isRotatedCss() ? window.innerHeight : window.innerWidth);
-      const nextVpW = Math.max(296, Math.min(w, 1020));
+      const nextVpW = Math.max(296, isMobileDevice() ? Math.min(w, 860) : Math.max(940, w - 24));
       if (Math.abs(nextVpW / Math.max(1, baseViewportW) - 1) < 0.03) return;
       baseViewportW = nextVpW;
       const newPageW = nextVpW - 16;
