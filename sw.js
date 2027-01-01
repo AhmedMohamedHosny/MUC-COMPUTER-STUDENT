@@ -1,13 +1,13 @@
-﻿const CACHE_NAME = "muc-csai-student-v10.13";
+﻿const CACHE_NAME = "muc-csai-student-v10.14";
 const ASSETS = [
   "./",
-  "./index.html", "./js/csai-storage-manager.js", "./js/csai-push-client.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
+  "./index.html", "./js/csai-storage-manager.js", "./js/csai-push-client.js", "./js/csai-swipe-nav.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
   "./assets/css/styles.css",
   "./js/config.js",
   "./js/csai-student-hub.js",
   "./js/csai-console-shield.js",
   "./manifest.json",
-  "./assets/images/logo.png"
+  "./assets/images/logo.png", "./assets/images/push-badge.png", "./assets/images/push-icon.png"
 ];
 
 self.addEventListener("install", (e) => {
@@ -67,8 +67,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-
-// MUC CSAI Real Web Push Handler (v10.13)
+// MUC CSAI Real Web Push Handler (v10.14 — Transparent Badge + Deep-Link Routing)
 self.addEventListener("push", (event) => {
   let data = {
     title: "بوابة جامعة مايو — كلية الحاسبات",
@@ -88,8 +87,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "./assets/images/logo.png",
-      badge: "./assets/images/logo.png",
+      icon: "./assets/images/push-icon.png",
+      badge: "./assets/images/push-badge.png",
       dir: "rtl",
       lang: "ar",
       tag: data.tag || "muc-csai-notif",
@@ -108,9 +107,7 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of list) {
         if ("focus" in client) {
           client.focus();
-          if (targetUrl && targetUrl !== "/" && "navigate" in client) {
-            client.navigate(targetUrl).catch(() => {});
-          }
+          try { client.postMessage({ type: "MUC_PUSH_NAV", url: targetUrl }); } catch {}
           return;
         }
       }
@@ -118,4 +115,3 @@ self.addEventListener("notificationclick", (event) => {
     })
   );
 });
-

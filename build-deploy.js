@@ -23,7 +23,8 @@ const ADDON_SCRIPTS = [
   "./js/csai-offline-batch.js",
   "./js/csai-app-ux.js",
   "./js/csai-storage-manager.js",
-  "./js/csai-push-client.js"
+  "./js/csai-push-client.js",
+  "./js/csai-swipe-nav.js"
 ];
 
 function copyDir(src, dst) {

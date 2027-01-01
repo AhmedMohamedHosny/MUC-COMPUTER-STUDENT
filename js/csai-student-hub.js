@@ -842,10 +842,16 @@ function clearAttTimer() {
   if (attTimer) { clearInterval(attTimer); attTimer = null; }
 }
 
-async function navigate(next) {
+const navStack = [];
+
+async function navigate(next, opts = {}) {
   if (route === "attend" && next !== "attend") {
     await stopQrCamera();
     clearAttTimer();
+  }
+  if (!opts.isBack && (route !== next || (next === "course" && opts.pushSame))) {
+    navStack.push({ route, selectedCourseId, courseTab });
+    if (navStack.length > 25) navStack.shift();
   }
   prevRoute = route;
   route = next;
@@ -853,10 +859,133 @@ async function navigate(next) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-function openCourse(cid, tab = "overview") {
+function openCourse(cid, tab = "overview", opts = {}) {
+  if (!opts.isBack && (route !== "course" || selectedCourseId !== cid || courseTab !== tab)) {
+    navStack.push({ route, selectedCourseId, courseTab });
+    if (navStack.length > 25) navStack.shift();
+  }
   selectedCourseId = cid;
   courseTab = tab;
-  navigate("course");
+  navigate("course", { isBack: true });
+}
+
+function highlightDeepLinkEl(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  const prevBox = el.style.boxShadow;
+  const prevOut = el.style.outline;
+  el.style.transition = "box-shadow .3s ease, outline .3s ease";
+  el.style.outline = "2.5px solid #d97706";
+  el.style.boxShadow = "0 0 0 6px rgba(245, 158, 11, 0.28)";
+  setTimeout(() => {
+    el.style.outline = prevOut;
+    el.style.boxShadow = prevBox;
+  }, 3800);
+}
+
+async function applyDeepLinkFromUrl(rawUrl, refreshFirst = false) {
+  if (!rawUrl || !hubData) return false;
+  let u;
+  try { u = new URL(rawUrl, location.origin); } catch { return false; }
+  const go = (u.searchParams.get("go") || "").trim().toLowerCase();
+  if (!go) return false;
+
+  const cid = (u.searchParams.get("courseId") || "").trim();
+  const matId = (u.searchParams.get("matId") || "").trim();
+  const quizId = (u.searchParams.get("quizId") || "").trim();
+
+  if (refreshFirst) {
+    const sid = getLockedSid();
+    if (sid) { try { await fetchHub(sid); } catch {} }
+  }
+
+  // Clean query string so reload doesn't re-trigger
+  try { history.replaceState(history.state, "", location.pathname); } catch {}
+
+  if (go === "notifications") {
+    navigate("notifications");
+    return true;
+  }
+  if (go === "grades") {
+    if (cid && (hubData.courses || []).some((c) => c.id === cid)) {
+      openCourse(cid, "grades");
+    } else {
+      navigate("grades");
+    }
+    return true;
+  }
+  if (go === "material") {
+    const course = (hubData.courses || []).find((c) => c.id === cid);
+    if (course) {
+      const mat = (course.materials || []).find((m) => m.id === matId);
+      if (mat && mat.sectionId) collapsedSections.delete(mat.sectionId);
+      else collapsedSections.clear();
+      openCourse(cid, "overview");
+      setTimeout(() => {
+        const row = matId ? document.querySelector(`.mat-row[data-mat-id="${CSS.escape(matId)}"]`) : document.querySelector(".mat-row");
+        highlightDeepLinkEl(row);
+      }, 140);
+      return true;
+    }
+  }
+  if (go === "quiz") {
+    const course = (hubData.courses || []).find((c) => c.id === cid);
+    if (course) {
+      const qSec = getCourseSections(course).find((s) => s.sectionType === "quizzes");
+      if (qSec) collapsedSections.delete(qSec.id);
+      openCourse(cid, "overview");
+      setTimeout(() => {
+        const card = quizId ? document.querySelector(`[data-quiz-id="${CSS.escape(quizId)}"]`) : document.querySelector("[data-quiz-id]");
+        highlightDeepLinkEl(card);
+      }, 140);
+      return true;
+    } else {
+      navigate("quizzes");
+      return true;
+    }
+  }
+  if (go === "announcement") {
+    if (cid && (hubData.courses || []).some((c) => c.id === cid)) {
+      openCourse(cid, "overview");
+      setTimeout(() => {
+        const annEl = document.querySelector(".course-anns-card, .ann-item, .course-sec-card");
+        highlightDeepLinkEl(annEl);
+      }, 140);
+      return true;
+    }
+    navigate("notifications");
+    return true;
+  }
+  return false;
+}
+
+window.MUC_DEEP_LINK = (url) => applyDeepLinkFromUrl(url, true);
+window.MUC_STEP_BACK = () => {
+  if (!hubData) return false;
+  if (navStack.length > 0) {
+    const prev = navStack.pop();
+    selectedCourseId = prev.selectedCourseId || "";
+    courseTab = prev.courseTab || "overview";
+    navigate(prev.route || "home", { isBack: true });
+    return true;
+  }
+  if (route === "course") {
+    navigate("courses", { isBack: true });
+    return true;
+  }
+  if (route !== "home") {
+    navigate("home", { isBack: true });
+    return true;
+  }
+  return false; // Already at home -> show exit confirmation!
+};
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (ev) => {
+    if (ev.data && ev.data.type === "MUC_PUSH_NAV" && ev.data.url) {
+      applyDeepLinkFromUrl(ev.data.url, true);
+    }
+  });
 }
 
 function startAttendanceFlow(course = null, prefill = {}) {
@@ -1569,7 +1698,7 @@ function renderMaterialRow(m) {
     ? `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(2,132,199,0.12);color:#0369a1;border:1px solid rgba(2,132,199,0.28);padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;margin-inline-start:6px;">${lang === "en" ? "Updated" : "محدّث من الدكتور"}</span>`
     : "";
   return `
-    <div class="mat-row">
+    <div class="mat-row" data-mat-id="${esc(m.id)}">
       <a class="mat-main-link" href="${esc(links.downloadUrl)}" target="_blank" rel="noopener" onclick="window.mucRecordFileOpened && window.mucRecordFileOpened('${esc(links.downloadUrl)}')">
         <span class="file-badge ${badge.cls}">${badge.label}</span>
         <div class="row-main">
@@ -2799,7 +2928,7 @@ function renderQuizCard(q, course) {
       : `<p class="t-sub">${tag.lbl}</p>`;
 
   return `
-    <div class="card">
+    <div class="card" data-quiz-id="${esc(q.id)}">
       <div class="section-head">
         <span class="status-chip">${esc(course.courseCode)}</span>
         <span class="status-chip ${tag.cls}">${tag.lbl}</span>
@@ -3323,6 +3452,9 @@ async function bootstrap() {
       await handleOfflineQrTicket({ offline: true, sessionId: qSession, token: qToken, courseId: qCourse, lec: qLec, ts: qTs });
     } else if (qSession && qPin) {
       startAttendanceFlow(null, { sessionId: qSession, pin: qPin, pulse: qPulse || "" });
+    } else if (params.get("go")) {
+      render();
+      await applyDeepLinkFromUrl(window.location.href, false);
     } else {
       render();
     }
