@@ -347,6 +347,195 @@
         height: 100%;
         z-index: 3;
       }
+
+      /* ===== MUC_PDF_STUDIO_V1011: Obsidian Charcoal UI + Thumbnails Sidebar + Size Controls ===== */
+      #muc-file-viewer-modal { background: rgba(18, 19, 22, 0.98) !important; }
+      #muc-file-viewer-modal .mfv-top-header {
+        background: #1e1f22 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+      }
+      #muc-file-viewer-modal #mfv-body { background: #2b2d31 !important; }
+      .mfv-main-split {
+        order: 1;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        width: 100%;
+        overflow: hidden;
+        position: relative;
+      }
+      #mfv-thumbs-rail {
+        width: 178px;
+        flex-shrink: 0;
+        background: #18191c;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 14px 12px 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        user-select: none;
+      }
+      #mfv-thumbs-rail.hidden { display: none !important; }
+      #mfv-thumbs-rail::-webkit-scrollbar,
+      #mfv-pages::-webkit-scrollbar { width: 8px; height: 8px; }
+      #mfv-thumbs-rail::-webkit-scrollbar-track,
+      #mfv-pages::-webkit-scrollbar-track { background: transparent; }
+      #mfv-thumbs-rail::-webkit-scrollbar-thumb,
+      #mfv-pages::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+      #mfv-thumbs-rail::-webkit-scrollbar-thumb:hover,
+      #mfv-pages::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+      .mfv-thumb-item {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        background: transparent;
+        border: none;
+        padding: 4px;
+        cursor: pointer;
+        color: #9ca3af;
+        font-family: inherit;
+        transition: color 0.14s ease;
+      }
+      .mfv-thumb-item:hover { color: #f3f4f6; }
+      .mfv-thumb-box {
+        width: 118px;
+        min-height: 82px;
+        background: #ffffff;
+        border-radius: 5px;
+        overflow: hidden;
+        border: 2.5px solid transparent;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.14s ease;
+      }
+      .mfv-thumb-item:hover .mfv-thumb-box {
+        border-color: rgba(147, 197, 253, 0.55);
+        transform: translateY(-1px);
+      }
+      .mfv-thumb-item.active .mfv-thumb-box {
+        border-color: #60a5fa;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.28), 0 6px 16px rgba(0, 0, 0, 0.45);
+      }
+      .mfv-thumb-item.active { color: #ffffff; font-weight: 800; }
+      .mfv-thumb-box canvas { width: 100%; height: auto; display: block; }
+      .mfv-thumb-num { font-size: 11.5px; font-weight: 700; line-height: 1; }
+
+      .mfv-zoom-bar {
+        background: #1e1f22 !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        padding: 7px 14px calc(7px + env(safe-area-inset-bottom, 0px)) !important;
+      }
+      .mfv-anno-bar {
+        background: #18191c !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        padding: 8px 14px 8px !important;
+      }
+      .mfv-tool-btn {
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #e5e7eb !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 9px !important;
+        padding: 6px 11px !important;
+      }
+      .mfv-tool-btn:hover { background: rgba(255, 255, 255, 0.12) !important; }
+      .mfv-tool-btn.active {
+        background: #981829 !important;
+        border-color: rgba(248, 113, 113, 0.65) !important;
+        color: #ffffff !important;
+      }
+      .mfv-page-jump-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        padding: 2px 8px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+      #mfv-page-input {
+        width: 38px;
+        text-align: center;
+        background: rgba(0, 0, 0, 0.35);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 5px;
+        padding: 2px 4px;
+        font-size: 12px;
+        font-weight: 800;
+        font-family: inherit;
+        outline: none;
+      }
+      #mfv-page-input:focus { border-color: #60a5fa; }
+      .mfv-divider {
+        width: 1px;
+        height: 20px;
+        background: rgba(255, 255, 255, 0.12);
+        margin: 0 3px;
+        flex-shrink: 0;
+      }
+      .mfv-size-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        padding: 3px 7px;
+      }
+      .mfv-size-lbl {
+        font-size: 11px;
+        font-weight: 700;
+        color: #9ca3af;
+        margin-inline-end: 2px;
+      }
+      .mfv-size-btn {
+        min-width: 26px;
+        height: 24px;
+        padding: 0 6px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #d1d5db;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 800;
+        font-family: inherit;
+        transition: all 0.14s ease;
+      }
+      .mfv-size-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+      .mfv-size-btn.active {
+        background: #981829;
+        border-color: rgba(248, 113, 113, 0.55);
+        color: #ffffff;
+      }
+      .mfv-stroke-dot {
+        border-radius: 50%;
+        background: currentColor;
+        display: inline-block;
+      }
+      #mfv-pages { background: #2b2d31 !important; }
+      .mfv-page-wrap {
+        border-radius: 4px !important;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48) !important;
+      }
+      @media (max-width: 899px) {
+        .mfv-desktop-only { display: none !important; }
+        #mfv-thumbs-rail { display: none !important; }
+      }
+
     `;
     document.head.appendChild(st);
   }
@@ -413,79 +602,159 @@
     const peekedIds = new Set(); // toggled-open hide boxes during study
     let revealAllHidden = false;
 
+    // Saved User Preferences (Pen/HL/Text sizes + Desktop Layout Mode)
+    const PREFS_KEY = "muc_pdf_studio_prefs_v1";
+    let savedPrefs = {};
+    try { savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {}; } catch {}
+    const savePrefs = () => {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify({
+          penWidth, hlWidth, textSize, layoutMode, sidebarOpen
+        }));
+      } catch {}
+    };
+
     let activeTool = "pan"; // pan | highlight | pen | text | hide | eraser
     let penColor = "#dc2626";
     let hlColor = "#fde047";
     let hideColor = "#0f172a";
+    let penWidth = Number(savedPrefs.penWidth) || 0.0034;   // Fine default instead of thick!
+    let hlWidth = Number(savedPrefs.hlWidth) || 0.030;
+    let textSize = Number(savedPrefs.textSize) || 0.030;
     let toolsBarOpen = Boolean(openToolsByDefault);
 
-    const PEN_COLORS = ["#dc2626", "#2563eb", "#0f172a", "#16a34a", "#9333ea"];
-    const HL_COLORS = ["#fde047", "#4ade80", "#f472b6", "#38bdf8"];
+    // Desktop 2 Layout Modes: "centered" (Sidebar + Centered like Chrome/Edge) | "full" (Full Width Focus)
+    const isDesk = !isMobileDevice();
+    let layoutMode = isDesk ? (savedPrefs.layoutMode === "full" ? "full" : "centered") : "full";
+    let sidebarOpen = isDesk ? (savedPrefs.sidebarOpen !== undefined ? Boolean(savedPrefs.sidebarOpen) : (layoutMode === "centered")) : false;
+    let currentPageNum = 1;
+
+    const PEN_COLORS = ["#dc2626", "#2563eb", "#0f172a", "#16a34a", "#9333ea", "#ea580c"];
+    const HL_COLORS = ["#fde047", "#4ade80", "#f472b6", "#38bdf8", "#fb923c"];
     const HIDE_COLORS = ["#0f172a", "#7f1d1d", "#1e3a8a", "#14532d"];
+
+    const PEN_SIZES = [
+      { v: 0.0020, dot: 4, lbl: en ? "XS" : "رفيع جداً" },
+      { v: 0.0034, dot: 7, lbl: en ? "S" : "رفيع" },
+      { v: 0.0054, dot: 10, lbl: en ? "M" : "متوسط" },
+      { v: 0.0085, dot: 13, lbl: en ? "L" : "عريض" }
+    ];
+    const HL_SIZES = [
+      { v: 0.018, dot: 6, lbl: en ? "S" : "رفيع" },
+      { v: 0.030, dot: 9, lbl: en ? "M" : "متوسط" },
+      { v: 0.046, dot: 13, lbl: en ? "L" : "عريض" }
+    ];
+    const TEXT_SIZES = [
+      { v: 0.020, lbl: "S" },
+      { v: 0.030, lbl: "M" },
+      { v: 0.042, lbl: "L" },
+      { v: 0.056, lbl: "XL" }
+    ];
 
     bodyEl.innerHTML = `
       <div class="mfv-pdf-root">
         <button id="mfv-dock-restore" type="button" class="mfv-dock-restore">✏️ ${en ? "Tools & Exit" : "الأدوات والخروج"}</button>
-        <!-- Zoom & Quick Study Toggle Bar (Docked at Bottom) -->
-        <div class="mfv-zoom-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#0f172a;border-bottom:1px solid rgba(255,255,255,0.1);color:#e2e8f0;font-size:12px;font-weight:700;user-select:none;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button id="mfv-zout" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">−</button>
-            <button id="mfv-zreset" type="button" title="100%" style="background:#1e293b;color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);padding:4px 9px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;">
-              <span id="mfv-page-info">${pdf.numPages} ${en ? "p" : "صفحة"} (100%)</span>
+
+        <!-- Bottom Studio Controls Bar (Desktop Layout Modes + Page Jump + Zoom + Study Toggle) -->
+        <div class="mfv-zoom-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:#e5e7eb;font-size:12px;font-weight:700;user-select:none;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button id="mfv-toggle-thumbs" type="button" class="mfv-tool-btn mfv-desktop-only ${sidebarOpen ? "active" : ""}" title="${en ? "Toggle Page Thumbnails Sidebar" : "إظهار / إخفاء شريط الصفحات الجانبي"}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+              <span>${en ? "Pages" : "الصفحات"}</span>
             </button>
-            <button id="mfv-zin" type="button" style="background:#334155;color:#fff;border:none;width:30px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">+</button>
+            <button id="mfv-layout-mode" type="button" class="mfv-tool-btn mfv-desktop-only" title="${en ? "Switch Centered / Full-Width View" : "تبديل بين وضع التوسيط ووضع ملء الشاشة"}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <span id="mfv-layout-lbl">${layoutMode === "full" ? (en ? "Centered View" : "وضع التوسيط") : (en ? "Full Width" : "ملء العرض")}</span>
+            </button>
+            <span class="mfv-divider mfv-desktop-only"></span>
+            <div class="mfv-page-jump-wrap" dir="ltr" title="${en ? "Jump to page" : "الانتقال لصفحة محددة"}">
+              <input id="mfv-page-input" type="number" min="1" max="${pdf.numPages}" value="1" />
+              <span>/ ${pdf.numPages}</span>
+            </div>
+            <span class="mfv-divider"></span>
+            <button id="mfv-zout" type="button" class="mfv-tool-btn" style="padding:4px 10px !important;font-size:15px;">−</button>
+            <button id="mfv-zreset" type="button" class="mfv-tool-btn" title="100%" style="min-width:56px;justify-content:center;">
+              <span id="mfv-page-info">100%</span>
+            </button>
+            <button id="mfv-zin" type="button" class="mfv-tool-btn" style="padding:4px 10px !important;font-size:15px;">+</button>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button id="mfv-fs-exit-btm" type="button" class="mfv-tool-btn mfv-fs-only" style="background:rgba(239,68,68,0.24);border-color:rgba(248,113,113,0.45);color:#fecaca;">✕ ${en ? "Exit" : "خروج"}</button>
+            <button id="mfv-fs-exit-btm" type="button" class="mfv-tool-btn mfv-fs-only" style="background:rgba(239,68,68,0.24) !important;border-color:rgba(248,113,113,0.45) !important;color:#fecaca !important;">✕ ${en ? "Exit" : "خروج"}</button>
             <button id="mfv-fs-rot-btm" type="button" class="mfv-tool-btn mfv-fs-only" title="${en ? "Rotate" : "بالعرض"}">↻</button>
             <button id="mfv-dock-hide-btm" type="button" class="mfv-tool-btn mfv-fs-only" title="${en ? "Minimize" : "إخفاء الشريط"}">⌄</button>
-            <button id="mfv-toggle-tools" type="button" class="mfv-tool-btn ${toolsBarOpen ? "active" : ""}">✏️ ${en ? "Study" : "قلم وتظليل"}</button>
+            <button id="mfv-toggle-tools" type="button" class="mfv-tool-btn ${toolsBarOpen ? "active" : ""}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>${en ? "Study Tools" : "قلم وتظليل"}</span>
+            </button>
             <button id="mfv-peek-all" type="button" class="mfv-tool-btn" title="${en ? "Reveal / Hide" : "كشف / إخفاء"}" style="display:none;">👁</button>
           </div>
         </div>
 
-        <!-- Collapsible Study & Annotation Toolbar -->
-        <div id="mfv-anno-bar" class="mfv-anno-bar" style="display:${toolsBarOpen ? "flex" : "none"};flex-direction:column;gap:7px;padding:8px 10px;background:#111827;border-bottom:1px solid rgba(255,255,255,0.12);user-select:none;">
-          <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;">
+        <!-- Collapsible Study & Annotation Toolbar (Clean Icons + Colors + Stroke/Font Size!) -->
+        <div id="mfv-anno-bar" class="mfv-anno-bar" style="display:${toolsBarOpen ? "flex" : "none"};flex-direction:column;gap:8px;user-select:none;">
+          <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px;">
             <button type="button" class="mfv-tool-btn active" data-tool="pan">🖐 ${en ? "Read" : "قراءة"}</button>
             <button type="button" class="mfv-tool-btn" data-tool="highlight">🖍️ ${en ? "Highlight" : "هايلايت"}</button>
             <button type="button" class="mfv-tool-btn" data-tool="pen">✏️ ${en ? "Pen" : "قلم"}</button>
             <button type="button" class="mfv-tool-btn" data-tool="text">🔤 ${en ? "Text" : "نص"}</button>
             <button type="button" class="mfv-tool-btn" data-tool="hide">🙈 ${en ? "Hide Box" : "إخفاء للحفظ"}</button>
             <button type="button" class="mfv-tool-btn" data-tool="eraser">🧹 ${en ? "Erase" : "ممحاة"}</button>
+            <span class="mfv-divider"></span>
             <button id="mfv-undo" type="button" class="mfv-tool-btn">↩️ ${en ? "Undo" : "تراجع"}</button>
-            <button id="mfv-clear-all" type="button" class="mfv-tool-btn" style="color:#fca5a5;">🗑️ ${en ? "Clear" : "مسح"}</button>
+            <button id="mfv-clear-all" type="button" class="mfv-tool-btn" style="color:#fca5a5 !important;">🗑️ ${en ? "Clear" : "مسح"}</button>
           </div>
-          <div id="mfv-tool-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px;color:#94a3b8;">
-            <div id="mfv-colors" style="display:flex;align-items:center;gap:7px;"></div>
+          <div id="mfv-tool-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px;color:#9ca3af;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div id="mfv-colors" style="display:flex;align-items:center;gap:7px;"></div>
+              <div id="mfv-sizes" style="display:none;align-items:center;gap:5px;"></div>
+            </div>
             <div id="mfv-hint" style="font-weight:600;"></div>
           </div>
         </div>
 
-        <!-- PDF Viewport -->
-        <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:0;background:#1e293b;overscroll-behavior:contain;">
-          <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;margin:0 auto;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
+        <!-- Main Split Workspace: Left Page Thumbnails Sidebar + PDF Viewport -->
+        <div class="mfv-main-split" dir="ltr">
+          <aside id="mfv-thumbs-rail" class="${sidebarOpen ? "" : "hidden"}"></aside>
+          <div id="mfv-pages" dir="ltr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:0;overscroll-behavior:contain;">
+            <div id="mfv-stage" dir="ltr" style="display:flex;flex-direction:column;align-items:center;margin:0 auto;transform-origin:0 0;will-change:transform;box-sizing:border-box;"></div>
+          </div>
         </div>
       </div>
     `;
 
+    const thumbsRail = bodyEl.querySelector("#mfv-thumbs-rail");
     const scroller = bodyEl.querySelector("#mfv-pages");
     const stage = bodyEl.querySelector("#mfv-stage");
     const infoEl = bodyEl.querySelector("#mfv-page-info");
+    const pageInput = bodyEl.querySelector("#mfv-page-input");
+    const toggleThumbsBtn = bodyEl.querySelector("#mfv-toggle-thumbs");
+    const layoutModeBtn = bodyEl.querySelector("#mfv-layout-mode");
+    const layoutLbl = bodyEl.querySelector("#mfv-layout-lbl");
     const annoBar = bodyEl.querySelector("#mfv-anno-bar");
     const toggleToolsBtn = bodyEl.querySelector("#mfv-toggle-tools");
     const peekAllBtn = bodyEl.querySelector("#mfv-peek-all");
     const colorsWrap = bodyEl.querySelector("#mfv-colors");
+    const sizesWrap = bodyEl.querySelector("#mfv-sizes");
     const hintEl = bodyEl.querySelector("#mfv-hint");
     const fsPeekBtn = modalEl.querySelector("#mfv-fs-peek");
 
-    let baseViewportW = Math.max(296, isMobileDevice() ? Math.min(scroller.clientWidth || window.innerWidth, 860) : Math.max(940, (scroller.clientWidth || window.innerWidth) - 24));
+    const computeTargetVpWidth = () => {
+      const w = scroller.clientWidth || (isRotatedCss() ? window.innerHeight : window.innerWidth);
+      if (isMobileDevice()) return Math.max(296, Math.min(w, 860));
+      if (layoutMode === "full") return Math.max(760, w - 26);
+      return Math.max(520, Math.min(w - 36, 860));
+    };
+
+    let baseViewportW = computeTargetVpWidth();
     const basePageW = baseViewportW - 16;
-    const BASE_PAD_TOP = 12;
-    const BASE_GAP = 12;
+    const BASE_PAD_TOP = 16;
+    const BASE_GAP = 16;
 
     const pageEntries = [];
+    const thumbButtons = [];
     const frag = document.createDocumentFragment();
+    const thumbFrag = document.createDocumentFragment();
+
     for (let num = 1; num <= pdf.numPages; num++) {
       const page = await pdf.getPage(num);
       const vp1 = page.getViewport({ scale: 1 });
@@ -511,6 +780,17 @@
       wrap.appendChild(annoCanvas);
       frag.appendChild(wrap);
 
+      // Build lightweight thumbnail slot (rendered lazily when visible in sidebar!)
+      const tBtn = document.createElement("button");
+      tBtn.type = "button";
+      tBtn.className = "mfv-thumb-item" + (num === 1 ? " active" : "");
+      tBtn.dataset.page = String(num);
+      tBtn.innerHTML = `<div class="mfv-thumb-box"><canvas></canvas></div><span class="mfv-thumb-num">${num}</span>`;
+      const tCanvas = tBtn.querySelector("canvas");
+      tBtn.onclick = () => jumpToPage(num);
+      thumbFrag.appendChild(tBtn);
+      thumbButtons.push(tBtn);
+
       pageEntries.push({
         num,
         page,
@@ -520,10 +800,123 @@
         wrap,
         canvas: pdfCanvas,
         annoCanvas,
+        thumbBtn: tBtn,
+        thumbCanvas: tCanvas,
+        thumbRendered: false,
         renderedZoom: 0
       });
     }
     stage.appendChild(frag);
+    if (thumbsRail) thumbsRail.appendChild(thumbFrag);
+
+    function setActivePageUI(num, scrollThumb = false) {
+      if (num === currentPageNum) return;
+      currentPageNum = num;
+      if (pageInput && document.activeElement !== pageInput) pageInput.value = String(num);
+      for (const tb of thumbButtons) {
+        const isAct = Number(tb.dataset.page) === num;
+        tb.classList.toggle("active", isAct);
+        if (isAct && scrollThumb && sidebarOpen) {
+          tb.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+    }
+
+    function jumpToPage(num) {
+      const clamped = Math.max(1, Math.min(pdf.numPages, Number(num) || 1));
+      const target = pageEntries[clamped - 1];
+      if (!target) return;
+      scroller.scrollTo({ top: Math.max(0, target.wrap.offsetTop - 12), behavior: "smooth" });
+      setActivePageUI(clamped, true);
+      scheduleSharpen(140);
+    }
+
+    async function renderThumb(entry) {
+      if (!entry || entry.thumbRendered || !entry.thumbCanvas) return;
+      entry.thumbRendered = true;
+      try {
+        const vp1 = entry.page.getViewport({ scale: 1 });
+        const sc = 136 / Math.max(1, vp1.width);
+        const vp = entry.page.getViewport({ scale: sc });
+        const c = entry.thumbCanvas;
+        c.width = Math.max(1, Math.floor(vp.width));
+        c.height = Math.max(1, Math.floor(vp.height));
+        const ctx = c.getContext("2d");
+        ctx.direction = "ltr";
+        await entry.page.render({ canvasContext: ctx, viewport: vp }).promise;
+      } catch {
+        entry.thumbRendered = false;
+      }
+    }
+
+    let thumbObs = null;
+    function setupThumbObserver() {
+      if (thumbObs) thumbObs.disconnect();
+      if (!thumbsRail || !sidebarOpen || typeof IntersectionObserver === "undefined") return;
+      thumbObs = new IntersectionObserver((ents) => {
+        for (const e of ents) {
+          if (e.isIntersecting) {
+            const pNum = Number(e.target.dataset.page);
+            const entry = pageEntries[pNum - 1];
+            if (entry) renderThumb(entry);
+          }
+        }
+      }, { root: thumbsRail, rootMargin: "220px 0px" });
+      for (const tb of thumbButtons) thumbObs.observe(tb);
+    }
+    setupThumbObserver();
+
+    let scrollSyncRaf = 0;
+    scroller.addEventListener("scroll", () => {
+      if (scrollSyncRaf) return;
+      scrollSyncRaf = requestAnimationFrame(() => {
+        scrollSyncRaf = 0;
+        const midY = scroller.scrollTop + scroller.clientHeight * 0.35;
+        let best = 1;
+        for (const item of pageEntries) {
+          if (item.wrap.offsetTop <= midY) best = item.num;
+          else break;
+        }
+        setActivePageUI(best, true);
+      });
+    }, { passive: true });
+
+    if (pageInput) {
+      pageInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); jumpToPage(pageInput.value); pageInput.blur(); }
+      });
+      pageInput.addEventListener("change", () => jumpToPage(pageInput.value));
+    }
+
+    if (toggleThumbsBtn) {
+      toggleThumbsBtn.onclick = () => {
+        sidebarOpen = !sidebarOpen;
+        thumbsRail.classList.toggle("hidden", !sidebarOpen);
+        toggleThumbsBtn.classList.toggle("active", sidebarOpen);
+        savePrefs();
+        if (sidebarOpen) setupThumbObserver();
+        setTimeout(() => modalEl.__mucRefit && modalEl.__mucRefit(true), 40);
+      };
+    }
+
+    if (layoutModeBtn) {
+      layoutModeBtn.onclick = () => {
+        layoutMode = layoutMode === "full" ? "centered" : "full";
+        if (layoutMode === "full") {
+          sidebarOpen = false;
+          thumbsRail.classList.add("hidden");
+          if (toggleThumbsBtn) toggleThumbsBtn.classList.remove("active");
+        } else {
+          sidebarOpen = true;
+          thumbsRail.classList.remove("hidden");
+          if (toggleThumbsBtn) toggleThumbsBtn.classList.add("active");
+          setupThumbObserver();
+        }
+        if (layoutLbl) layoutLbl.textContent = layoutMode === "full" ? (en ? "Centered View" : "وضع التوسيط") : (en ? "Full Width" : "ملء العرض");
+        savePrefs();
+        setTimeout(() => modalEl.__mucRefit && modalEl.__mucRefit(true), 40);
+      };
+    }
 
     function countHideBoxes() {
       let c = 0;
@@ -715,7 +1108,7 @@
         item.renderedZoom = targetZoom;
       }
       if (myToken === renderToken) {
-        infoEl.textContent = `${pdf.numPages} ${en ? "p" : "صفحة"} (${Math.round(zoom * 100)}%)`;
+        infoEl.textContent = `${Math.round(zoom * 100)}%`;
       }
     }
 
@@ -736,7 +1129,7 @@
 
       scroller.scrollLeft = Math.max(0, Math.round(cx * ratio - vx));
       scroller.scrollTop = Math.max(0, Math.round(cy * ratio - vy));
-      infoEl.textContent = `${pdf.numPages} ${en ? "p" : "صفحة"} (${Math.round(zoom * 100)}%)`;
+      infoEl.textContent = `${Math.round(zoom * 100)}%`;
       scheduleSharpen(120);
     }
 
@@ -780,6 +1173,51 @@
         dot.onclick = () => onPick(col);
         colorsWrap.appendChild(dot);
       });
+
+      if (sizesWrap) {
+        sizesWrap.innerHTML = "";
+        let sizeOpts = null;
+        let curSizeVal = 0;
+        let onSizePick = null;
+        let sizeTitle = "";
+        if (activeTool === "pen") {
+          sizeOpts = PEN_SIZES; curSizeVal = penWidth; sizeTitle = en ? "Stroke:" : "سمك القلم:";
+          onSizePick = (v) => { penWidth = v; savePrefs(); updateToolUI(); };
+        } else if (activeTool === "highlight") {
+          sizeOpts = HL_SIZES; curSizeVal = hlWidth; sizeTitle = en ? "Width:" : "العرض:";
+          onSizePick = (v) => { hlWidth = v; savePrefs(); updateToolUI(); };
+        } else if (activeTool === "text") {
+          sizeOpts = TEXT_SIZES; curSizeVal = textSize; sizeTitle = en ? "Font:" : "حجم الخط:";
+          onSizePick = (v) => { textSize = v; savePrefs(); updateToolUI(); };
+        }
+
+        if (sizeOpts) {
+          sizesWrap.style.display = "inline-flex";
+          const grp = document.createElement("div");
+          grp.className = "mfv-size-group";
+          const lbl = document.createElement("span");
+          lbl.className = "mfv-size-lbl";
+          lbl.textContent = sizeTitle;
+          grp.appendChild(lbl);
+          sizeOpts.forEach((opt) => {
+            const sb = document.createElement("button");
+            sb.type = "button";
+            sb.className = "mfv-size-btn" + (Math.abs(opt.v - curSizeVal) < 0.0005 ? " active" : "");
+            sb.title = opt.lbl;
+            if (opt.dot) {
+              sb.innerHTML = `<span class="mfv-stroke-dot" style="width:${opt.dot}px;height:${opt.dot}px;"></span>`;
+            } else {
+              sb.textContent = opt.lbl;
+            }
+            sb.onclick = () => onSizePick(opt.v);
+            grp.appendChild(sb);
+          });
+          sizesWrap.appendChild(grp);
+        } else {
+          sizesWrap.style.display = "none";
+        }
+      }
+
       hintEl.textContent = hint;
     }
 
@@ -955,6 +1393,7 @@
             (val) => {
               ex.text = val;
               ex.color = penColor;
+              ex.size = textSize;
               saveAnnotations(proxyUrl, annotations);
               drawAnnotationsForPage(entry, null);
             },
@@ -968,7 +1407,7 @@
           promptTextNoteModal("", (val) => {
             const id = "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
             if (!annotations[entry.num]) annotations[entry.num] = [];
-            annotations[entry.num].push({ id, type: "text", x: nx, y: ny, text: val, color: penColor, size: 0.036 });
+            annotations[entry.num].push({ id, type: "text", x: nx, y: ny, text: val, color: penColor, size: textSize });
             historyStack.push({ pageNum: entry.num, id });
             saveAnnotations(proxyUrl, annotations);
             drawAnnotationsForPage(entry, null);
@@ -983,7 +1422,7 @@
           id,
           type: activeTool,
           color: activeTool === "highlight" ? hlColor : penColor,
-          width: activeTool === "highlight" ? 0.032 : 0.0048,
+          width: activeTool === "highlight" ? hlWidth : penWidth,
           pts: [[nx, ny]]
         };
         activeDraw = { entry, item };
@@ -1240,10 +1679,9 @@
     const drBtm = bodyEl.querySelector("#mfv-dock-restore");
     if (drBtm) drBtm.onclick = () => modalEl.classList.remove("mfv-dock-hidden");
 
-    modalEl.__mucRefit = () => {
-      const w = scroller.clientWidth || (isRotatedCss() ? window.innerHeight : window.innerWidth);
-      const nextVpW = Math.max(296, isMobileDevice() ? Math.min(w, 860) : Math.max(940, w - 24));
-      if (Math.abs(nextVpW / Math.max(1, baseViewportW) - 1) < 0.03) return;
+    modalEl.__mucRefit = (forceRefit) => {
+      const nextVpW = computeTargetVpWidth();
+      if (!forceRefit && Math.abs(nextVpW / Math.max(1, baseViewportW) - 1) < 0.03) return;
       baseViewportW = nextVpW;
       const newPageW = nextVpW - 16;
       for (const item of pageEntries) {
@@ -1396,17 +1834,7 @@
       if (ct.includes("image/")) {
         bodyEl.innerHTML = `<img src="${blobUrl}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;" />`;
       } else if (ct.includes("pdf") || proxyUrl.toLowerCase().endsWith(".pdf")) {
-        if (isMobileDevice() || hasAnyAnnotations(proxyUrl)) {
-          await renderInteractivePdf(buf, bodyEl, modal, proxyUrl, false);
-        } else {
-          bodyEl.innerHTML = `<iframe src="${blobUrl}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`;
-          deskStudyBtn.style.display = "inline-flex";
-          deskStudyBtn.onclick = async () => {
-            deskStudyBtn.style.display = "none";
-            bodyEl.innerHTML = `<div style="color:#e2e8f0;font-weight:700;">⏳ ${en ? "Opening Study Studio..." : "جاري فتح وضع المذاكرة والتظليل..."}</div>`;
-            await renderInteractivePdf(buf, bodyEl, modal, proxyUrl, true);
-          };
-        }
+        await renderInteractivePdf(buf, bodyEl, modal, proxyUrl, false);
       } else {
         bodyEl.innerHTML = `
           <div style="text-align:center;color:#fff;padding:24px;max-width:360px;">
