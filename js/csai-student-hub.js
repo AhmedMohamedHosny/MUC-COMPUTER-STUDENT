@@ -849,24 +849,32 @@ async function navigate(next, opts = {}) {
     await stopQrCamera();
     clearAttTimer();
   }
-  if (!opts.isBack && (route !== next || (next === "course" && opts.pushSame))) {
+  const changed = route !== next || (next === "course" && opts.pushSame);
+  if (!opts.isBack && changed) {
     navStack.push({ route, selectedCourseId, courseTab });
     if (navStack.length > 25) navStack.shift();
   }
   prevRoute = route;
   route = next;
+  if (!opts.isBack && !opts.skipHistory && changed && typeof window.MUC_HISTORY_PUSH === "function") {
+    window.MUC_HISTORY_PUSH({ mucKind: "screen", route, selectedCourseId, courseTab });
+  }
   render();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function openCourse(cid, tab = "overview", opts = {}) {
-  if (!opts.isBack && (route !== "course" || selectedCourseId !== cid || courseTab !== tab)) {
+  const changed = route !== "course" || selectedCourseId !== cid || courseTab !== tab;
+  if (!opts.isBack && changed) {
     navStack.push({ route, selectedCourseId, courseTab });
     if (navStack.length > 25) navStack.shift();
   }
   selectedCourseId = cid;
   courseTab = tab;
-  navigate("course", { isBack: true });
+  if (!opts.isBack && !opts.skipHistory && changed && typeof window.MUC_HISTORY_PUSH === "function") {
+    window.MUC_HISTORY_PUSH({ mucKind: "screen", route: "course", selectedCourseId: cid, courseTab: tab });
+  }
+  navigate("course", { isBack: true, skipHistory: true });
 }
 
 function highlightDeepLinkEl(el) {
@@ -960,6 +968,15 @@ async function applyDeepLinkFromUrl(rawUrl, refreshFirst = false) {
 }
 
 window.MUC_DEEP_LINK = (url) => applyDeepLinkFromUrl(url, true);
+window.MUC_RESTORE_HISTORY = (st) => {
+  if (!hubData || !st) return false;
+  selectedCourseId = st.selectedCourseId || "";
+  courseTab = st.courseTab || "overview";
+  const target = st.route || "home";
+  if (navStack.length > 0) navStack.pop();
+  navigate(target, { isBack: true, skipHistory: true });
+  return true;
+};
 window.MUC_STEP_BACK = () => {
   if (!hubData) return false;
   if (navStack.length > 0) {

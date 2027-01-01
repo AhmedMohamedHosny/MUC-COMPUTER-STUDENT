@@ -1783,6 +1783,7 @@
     document.documentElement.classList.add("mfv-body-lock");
     document.body.classList.add("mfv-body-lock");
     document.body.appendChild(modal);
+    if (typeof window.MUC_HISTORY_PUSH === "function") window.MUC_HISTORY_PUSH({ mucKind: "modal", modalId: "pdf" });
 
     let blobUrl = null;
     const rotBtn = modal.querySelector("#mfv-rotate-btn");
@@ -1823,6 +1824,7 @@
       document.removeEventListener("keydown", onEsc);
       document.documentElement.classList.remove("mfv-body-lock");
       document.body.classList.remove("mfv-body-lock");
+      if (!modal.dataset.mucClosedByPop && typeof window.MUC_HISTORY_POP_MODAL === "function") window.MUC_HISTORY_POP_MODAL("pdf");
       origRemove();
     };
 
