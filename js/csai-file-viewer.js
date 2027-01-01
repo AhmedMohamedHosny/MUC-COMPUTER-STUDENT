@@ -531,6 +531,20 @@
         border-radius: 4px !important;
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48) !important;
       }
+
+      /* ===== MUC_PDF_NO_DOUBLE_SCROLL_V1012: Lock outer page scrollbar while PDF Viewer is open ===== */
+      html.mfv-body-lock,
+      body.mfv-body-lock {
+        overflow: hidden !important;
+        height: 100% !important;
+        overscroll-behavior: none !important;
+      }
+      #muc-file-viewer-modal {
+        width: 100vw !important;
+        height: 100dvh !important;
+        overflow: hidden !important;
+      }
+
       @media (max-width: 899px) {
         .mfv-desktop-only { display: none !important; }
         #mfv-thumbs-rail { display: none !important; }
@@ -878,6 +892,7 @@
           else break;
         }
         setActivePageUI(best, true);
+        scheduleSharpen(75);
       });
     }, { passive: true });
 
@@ -1029,12 +1044,20 @@
     }
 
     function drawAnnotationsForPage(entry, draftItem) {
+      const list = annotations[entry.num] || [];
+      const c = entry.annoCanvas;
+      if (list.length === 0 && !draftItem) {
+        if (c.width !== 1 || c.height !== 1) {
+          c.width = 1;
+          c.height = 1;
+        }
+        return;
+      }
       const w = Math.max(1, Math.round(entry.baseW * zoom));
       const h = Math.max(1, Math.round(entry.baseH * zoom));
-      const dpr = Math.min(window.devicePixelRatio || 1.5, 2);
-      const c = entry.annoCanvas;
-      const targetPW = Math.floor(w * dpr);
-      const targetPH = Math.floor(h * dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1.5, 1.75, 2048 / Math.max(1, w, h));
+      const targetPW = Math.max(1, Math.floor(w * dpr));
+      const targetPH = Math.max(1, Math.floor(h * dpr));
       if (c.width !== targetPW || c.height !== targetPH) {
         c.width = targetPW;
         c.height = targetPH;
@@ -1043,7 +1066,6 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const list = annotations[entry.num] || [];
       for (const it of list) drawSingleItem(ctx, it, w, h);
       if (draftItem) drawSingleItem(ctx, draftItem, w, h);
     }
@@ -1069,25 +1091,39 @@
 
     async function sharpenPages(targetZoom) {
       const myToken = ++renderToken;
-      const dpr = Math.min(window.devicePixelRatio || 1.5, 2.25);
-      const vTop = scroller.scrollTop - 400;
-      const vBot = scroller.scrollTop + scroller.clientHeight + 400;
-      const ordered = [...pageEntries].sort((a, b) => {
-        const aTop = a.wrap.offsetTop;
-        const aBot = aTop + a.wrap.offsetHeight;
-        const bTop = b.wrap.offsetTop;
-        const bBot = bTop + b.wrap.offsetHeight;
-        const aVis = aBot >= vTop && aTop <= vBot ? 0 : 1;
-        const bVis = bBot >= vTop && bTop <= vBot ? 0 : 1;
-        return aVis - bVis || a.num - b.num;
+      const baseDpr = Math.min(window.devicePixelRatio || 1.5, 1.75);
+      const viewH = Math.max(400, scroller.clientHeight || window.innerHeight);
+      const vTop = scroller.scrollTop - viewH * 1.1;
+      const vBot = scroller.scrollTop + viewH * 2.1;
+      const keepTop = scroller.scrollTop - viewH * 5.5;
+      const keepBot = scroller.scrollTop + viewH * 6.5;
+
+      const visibleItems = [];
+      for (const item of pageEntries) {
+        const top = item.wrap.offsetTop;
+        const bot = top + item.wrap.offsetHeight;
+        if (bot >= vTop && top <= vBot) {
+          visibleItems.push(item);
+        } else if ((bot < keepTop || top > keepBot) && item.renderedZoom > 0) {
+          item.canvas.width = 1;
+          item.canvas.height = 1;
+          item.renderedZoom = 0;
+        }
+      }
+
+      const centerY = scroller.scrollTop + viewH * 0.5;
+      visibleItems.sort((a, b) => {
+        const da = Math.abs((a.wrap.offsetTop + a.wrap.offsetHeight * 0.5) - centerY);
+        const db = Math.abs((b.wrap.offsetTop + b.wrap.offsetHeight * 0.5) - centerY);
+        return da - db;
       });
 
-      for (const item of ordered) {
+      for (const item of visibleItems) {
         if (myToken !== renderToken) return;
         if (Math.abs(item.renderedZoom - targetZoom) < 0.04) continue;
 
         const viewport = item.page.getViewport({ scale: item.fitScale1 * targetZoom });
-        const safeDpr = Math.min(dpr, 3400 / Math.max(1, viewport.width, viewport.height));
+        const safeDpr = Math.min(baseDpr, 2400 / Math.max(1, viewport.width, viewport.height));
         const pixelW = Math.max(1, Math.floor(viewport.width * safeDpr));
         const pixelH = Math.max(1, Math.floor(viewport.height * safeDpr));
 
@@ -1106,8 +1142,10 @@
         const liveCtx = item.canvas.getContext("2d");
         liveCtx.drawImage(off, 0, 0);
         item.renderedZoom = targetZoom;
+
+        await new Promise((r) => requestAnimationFrame(r));
       }
-      if (myToken === renderToken) {
+      if (myToken === renderToken && infoEl) {
         infoEl.textContent = `${Math.round(zoom * 100)}%`;
       }
     }
@@ -1742,6 +1780,8 @@
         <div style="color:#e2e8f0;font-weight:700;font-size:14px;">⏳ ${en ? "Preparing file & saving offline..." : "جاري تجهيز الملف وحفظه للأوفلاين..."}</div>
       </div>
     `;
+    document.documentElement.classList.add("mfv-body-lock");
+    document.body.classList.add("mfv-body-lock");
     document.body.appendChild(modal);
 
     let blobUrl = null;
@@ -1781,6 +1821,8 @@
     const origRemove = modal.remove.bind(modal);
     modal.remove = () => {
       document.removeEventListener("keydown", onEsc);
+      document.documentElement.classList.remove("mfv-body-lock");
+      document.body.classList.remove("mfv-body-lock");
       origRemove();
     };
 
