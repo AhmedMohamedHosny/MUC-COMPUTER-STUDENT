@@ -1,7 +1,7 @@
-﻿const CACHE_NAME = "muc-csai-student-v10.12";
+﻿const CACHE_NAME = "muc-csai-student-v10.13";
 const ASSETS = [
   "./",
-  "./index.html", "./js/csai-storage-manager.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
+  "./index.html", "./js/csai-storage-manager.js", "./js/csai-push-client.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
   "./assets/css/styles.css",
   "./js/config.js",
   "./js/csai-student-hub.js",
@@ -66,3 +66,56 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+
+// MUC CSAI Real Web Push Handler (v10.13)
+self.addEventListener("push", (event) => {
+  let data = {
+    title: "بوابة جامعة مايو — كلية الحاسبات",
+    body: "لديك تحديث أكاديمي جديد في مقرراتك.",
+    url: "/",
+    tag: "muc-csai-notif"
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") data = { ...data, ...parsed };
+    }
+  } catch {
+    try { data.body = event.data.text() || data.body; } catch {}
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "./assets/images/logo.png",
+      badge: "./assets/images/logo.png",
+      dir: "rtl",
+      lang: "ar",
+      tag: data.tag || "muc-csai-notif",
+      renotify: true,
+      vibrate: [120, 60, 120],
+      data: { url: data.url || "/" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ("focus" in client) {
+          client.focus();
+          if (targetUrl && targetUrl !== "/" && "navigate" in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+    })
+  );
+});
+
