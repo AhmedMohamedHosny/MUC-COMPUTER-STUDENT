@@ -1,10 +1,11 @@
-﻿const CACHE_NAME = "muc-csai-student-v10.6";
+﻿const CACHE_NAME = "muc-csai-student-v10.7";
 const ASSETS = [
   "./",
   "./index.html", "./js/csai-storage-manager.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
   "./assets/css/styles.css",
   "./js/config.js",
   "./js/csai-student-hub.js",
+  "./js/csai-console-shield.js",
   "./manifest.json",
   "./assets/images/logo.png"
 ];
