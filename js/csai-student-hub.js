@@ -76,7 +76,7 @@ let attPin = "";
 let attSessionId = "";
 let attCourseId = "";
 let attPulse = "";
-let attMethod = "PIN_PULSE";
+let attMethod = "PIN_GEO";
 let attGeo = { loading: false, checked: false };
 let attError = "";
 let attReceipt = null;
@@ -2609,22 +2609,7 @@ function renderAttendance() {
           <p class="t-sub">${t("scanQrHint")}</p>
         </div>`}
     `;
-  } else if (attStep === 3) {
-    body = `
-      <div class="card">
-        <span class="t-label">${t("step3Label")}</span>
-        <p class="t-sub">${t("pickShapeHint")}</p>
-        <div class="shape-grid">
-          ${VERIFICATION_SHAPES.map((sh) => `
-            <button type="button" class="shape-btn ${attPulse === sh.id ? "selected" : ""}" data-sh="${sh.id}">
-              ${sh.svg}
-              <span>${lang === "en" ? sh.en : sh.ar}</span>
-            </button>`).join("")}
-        </div>
-        ${attError ? `<div class="notice-box danger">${esc(attError)}</div>` : ""}
-        <button id="att-confirm-btn" type="button" class="btn btn-success btn-full" ${!attPulse ? "disabled" : ""}>${t("confirmAtt")}</button>
-        <button id="att-back-2" type="button" class="btn btn-secondary btn-full">${t("backToCode")}</button>
-      </div>`;
+
   } else {
     const updated = course ? (hubData.courses || []).find((c) => c.id === course.id) : null;
     const pct = updated ? updated.attendance.percentage : 100;
@@ -2682,10 +2667,10 @@ function renderAttendance() {
         <header class="screen-head">
           <div style="display:flex;flex-direction:column;gap:4px;">
             <h1 class="t-screen">${t("attTitle")}</h1>
-            <p class="t-sub">${attStep <= 3 ? (lang === "en" ? `Step ${attStep} of 3` : `الخطوة ${attStep} من 3`) : t("attSuccess")}</p>
+            <p class="t-sub">${attStep <= 2 ? (lang === "en" ? `Step ${attStep} of 2` : `الخطوة ${attStep} من 2`) : t("attSuccess")}</p>
           </div>
         </header>
-        ${attStep <= 3 ? `<div class="step-track"><div class="step-part ${attStep >= 1 ? "active" : ""}"></div><div class="step-part ${attStep >= 2 ? "active" : ""}"></div><div class="step-part ${attStep >= 3 ? "active" : ""}"></div></div>` : ""}
+        ${attStep <= 2 ? `<div class="step-track"><div class="step-part ${attStep >= 1 ? "active" : ""}"></div><div class="step-part ${attStep >= 2 ? "active" : ""}"></div></div>` : ""}
         ${body}
       </div>
     </main>
@@ -2700,7 +2685,7 @@ function renderAttendance() {
       requestGeo().then((g) => { attGeo = { loading: false, checked: true, ...g }; if (route === "attend" && attStep === 1) renderAttendance(); });
     };
   } else if (attStep === 2) {
-    document.getElementById("mode-code").onclick = async () => { await stopQrCamera(); attMode = "code"; attMethod = "PIN_PULSE"; renderAttendance(); };
+    document.getElementById("mode-code").onclick = async () => { await stopQrCamera(); attMode = "code"; attMethod = "PIN_GEO"; renderAttendance(); };
     document.getElementById("mode-qr").onclick = () => { attMode = "qr"; renderAttendance(); startQrCamera(); };
     if (attMode === "code") {
       const pushPinDigit = (k) => {
@@ -2713,12 +2698,11 @@ function renderAttendance() {
           attPin += k;
           if (attPin.length === 6) {
             if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-            // 1) Student is OFFLINE -> Skip shape step completely & save offline ticket immediately!
             if (!navigator.onLine) {
               saveOfflinePinTicket(attPin, attSessionId, attCourseId);
               return;
             }
-            // 2) Student is ONLINE -> Check if PIN belongs to Doctor's Offline Projector (no shapes on screen!)
+            renderAttendance();
             (async () => {
               try {
                 const r = await fetch(`${API}/api/attendance/check-offline-pin/${encodeURIComponent(attPin)}`);
@@ -2728,8 +2712,7 @@ function renderAttendance() {
                   return;
                 }
               } catch {}
-              attStep = 3;
-              renderAttendance();
+              confirmAttendanceSubmit();
             })();
             return;
           }
@@ -2779,21 +2762,7 @@ function renderAttendance() {
         else redeemOfflinePinOnline(attPin, attSessionId, attCourseId, "");
       };
     }
-  } else if (attStep === 3) {
-    let shapeSubmitting = false;
-    root.querySelectorAll(".shape-btn").forEach((b) => {
-      b.onclick = () => {
-        if (shapeSubmitting) return;
-        shapeSubmitting = true;
-        attPulse = b.dataset.sh;
-        attError = "";
-        root.querySelectorAll(".shape-btn").forEach((x) => { x.classList.toggle("selected", x === b); x.disabled = true; });
-        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-        confirmAttendanceSubmit();
-      };
-    });
-    document.getElementById("att-confirm-btn").onclick = confirmAttendanceSubmit;
-    document.getElementById("att-back-2").onclick = () => { attStep = 2; attError = ""; renderAttendance(); };
+
   } else {
     document.getElementById("att-done").onclick = () => navigate("home");
     document.getElementById("att-go-log").onclick = () => { if (course) historyCourseId = course.id; navigate("history"); };
