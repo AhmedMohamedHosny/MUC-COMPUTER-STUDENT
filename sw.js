@@ -1,7 +1,7 @@
-﻿const CACHE_NAME = "muc-csai-student-v10.17";
+﻿const CACHE_NAME = "muc-csai-student-v10.18";
 const ASSETS = [
   "./",
-  "./index.html", "./js/csai-storage-manager.js", "./js/csai-push-client.js", "./js/csai-swipe-nav.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
+  "./index.html", "./js/csai-storage-manager.js", "./js/csai-push-client.js", "./js/csai-swipe-nav.js", "./js/csai-force-updater.js", "./js/csai-app-ux.js", "./js/csai-offline-batch.js", "./js/csai-native-polish.js", "./js/csai-app-experience.js", "./js/csai-file-viewer.js", "./js/csai-footer-legal.js",
   "./assets/css/styles.css",
   "./js/config.js",
   "./js/csai-student-hub.js",
@@ -26,7 +26,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || e.request.url.includes("/api/") || e.request.url.includes("workers.dev")) return;
   e.respondWith(
-    fetch(e.request).then((res) => {
+    fetch(e.request, { cache: "no-cache" }).then((res) => {
       const clone = res.clone();
       caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)).catch(() => {});
       return res;

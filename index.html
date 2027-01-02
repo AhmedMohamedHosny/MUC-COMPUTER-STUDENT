@@ -23,7 +23,7 @@
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
+        navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
       });
     }
   </script>
@@ -36,5 +36,6 @@
   <script src="./js/csai-storage-manager.js"></script>
   <script src="./js/csai-push-client.js"></script>
   <script src="./js/csai-swipe-nav.js"></script>
+  <script src="./js/csai-force-updater.js"></script>
 </body>
 </html>

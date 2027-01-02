@@ -24,7 +24,8 @@ const ADDON_SCRIPTS = [
   "./js/csai-app-ux.js",
   "./js/csai-storage-manager.js",
   "./js/csai-push-client.js",
-  "./js/csai-swipe-nav.js"
+  "./js/csai-swipe-nav.js",
+  "./js/csai-force-updater.js"
 ];
 
 function copyDir(src, dst) {
@@ -86,7 +87,10 @@ async function main() {
       const name = path.basename(rel).replace(".", "\\.");
       html = html.replace(new RegExp(`\\s*<script[^>]+src=["']\\.?\\/?(?:js\\/)?${name}[^"']*["'][^>]*><\\/script>`, "gi"), "");
     }
-    html = html.replace("</body>", '  <script src="./js/addons.min.js"></script>\n</body>');
+    const BUILD_STAMP = Date.now().toString(36);
+    html = html.replace("</body>", `  <script src="./js/addons.min.js?v=${BUILD_STAMP}"></script>\n</body>`);
+    html = html.replace(/\.\/js\/csai-student-hub\.js(?:\?v=[^"']+)?/g, `./js/csai-student-hub.js?v=${BUILD_STAMP}`);
+    html = html.replace(/\.\/assets\/css\/styles\.css(?:\?v=[^"']+)?/g, `./assets/css/styles.css?v=${BUILD_STAMP}`);
     fs.writeFileSync(path.join(DIST, "index.html"), html, "utf8");
 
     // Rewrite dist/sw.js so offline cache list matches dist/js/addons.min.js (100% offline safe!)
