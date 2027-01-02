@@ -161,9 +161,9 @@ const T = {
     noDayLectures: "لا توجد محاضرات في هذا اليوم",
     showAllCourses: "عرض جميع المقررات",
     attTitle: "تسجيل الحضور",
-    step1Label: "الخطوة 1 من 3 · التحقق من الموقع",
-    step2Code: "الخطوة 2 من 3 · رمز الجلسة",
-    step2Qr: "الخطوة 2 من 3 · مسح رمز المحاضرة",
+    step1Label: "الخطوة 1 من 2 · التحقق من الموقع والحماية",
+    step2Code: "الخطوة 2 من 2 · رمز الحضور",
+    step2Qr: "الخطوة 2 من 2 · مسح QR المحاضرة",
     step3Label: "الخطوة 3 من 3 · تأكيد الشكل البصري",
     codeTab: "رمز الحضور",
     qrTab: "مسح بالكاميرا",
@@ -175,7 +175,7 @@ const T = {
     nextCode: "التالي: إدخال رمز الحضور",
     enterCodeHint: "أدخل الأرقام الستة المعروضة على شاشة المحاضرة.",
     scanQrHint: "وجّه الكاميرا نحو الرمز المعروض على شاشة القاعة.",
-    nextShape: "التالي: تأكيد الشكل",
+    nextShape: "تأكيد وتسجيل الحضور الآن",
     pickShapeHint: "اختر الشكل الظاهر حالياً على شاشة المحاضرة.",
     confirmAtt: "تأكيد الحضور",
     backToCode: "العودة لتعديل الرمز",
@@ -265,9 +265,9 @@ const T = {
     noDayLectures: "No classes scheduled on this day",
     showAllCourses: "Show all courses",
     attTitle: "Record attendance",
-    step1Label: "Step 1 of 3 · Location check",
-    step2Code: "Step 2 of 3 · Session code",
-    step2Qr: "Step 2 of 3 · Scan lecture code",
+    step1Label: "Step 1 of 2 · Anti-Spoof Location Check",
+    step2Code: "Step 2 of 2 · Session code",
+    step2Qr: "Step 2 of 2 · Scan lecture QR",
     step3Label: "Step 3 of 3 · Visual shape",
     codeTab: "Session code",
     qrTab: "Camera scan",
@@ -279,7 +279,7 @@ const T = {
     nextCode: "Next: Enter session code",
     enterCodeHint: "Enter the 6 digits displayed on the lecture screen.",
     scanQrHint: "Point your camera at the code displayed on the hall screen.",
-    nextShape: "Next: Confirm shape",
+    nextShape: "Confirm & Record Attendance",
     pickShapeHint: "Select the visual shape currently shown on the lecture screen.",
     confirmAtt: "Confirm attendance",
     backToCode: "Back to code",
@@ -563,26 +563,102 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
 
 function requestGeo() {
   return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) return resolve({ ok: false, reason: lang === "en" ? "GPS not supported" : "المتصفح لا يدعم تحديد الموقع" });
+    if (!("geolocation" in navigator)) {
+      return resolve({ ok: false, reason: lang === "en" ? "GPS not supported" : "المتصفح لا يدعم تحديد الموقع" });
+    }
+    const tStart = performance.now();
+    const samples = [];
+    let firstFixMs = 0;
+    let watchId = null;
     let done = false;
-    const tm = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, reason: lang === "en" ? "GPS timed out" : "انتهت مهلة تحديد الموقع" }); } }, 8000);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        if (done) return; done = true; clearTimeout(tm);
-        const dist = Math.round(haversineMeters(p.coords.latitude, p.coords.longitude, MUC_LAT, MUC_LNG));
-        resolve({ ok: true, lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0), distance: dist, inside: dist <= MUC_RADIUS_M });
-      },
-      (err) => {
-        if (done) return; done = true; clearTimeout(tm);
-        resolve({
+    let settleTimer = null;
+
+    let geoNative = true;
+    try {
+      const fn1 = Function.prototype.toString.call(navigator.geolocation.getCurrentPosition);
+      const fn2 = Function.prototype.toString.call(navigator.geolocation.watchPosition);
+      if (!fn1.includes("[native code]") || !fn2.includes("[native code]")) geoNative = false;
+    } catch { geoNative = false; }
+
+    let tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
+
+    const finish = (errObj = null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hardTimer);
+      clearTimeout(settleTimer);
+      if (watchId !== null) { try { navigator.geolocation.clearWatch(watchId); } catch {} }
+      if (samples.length === 0) {
+        return resolve({
           ok: false,
-          reason: err.code === 1
+          reason: errObj && errObj.code === 1
             ? (lang === "en" ? "Please allow location permission" : "يجب السماح بالوصول إلى الموقع الجغرافي")
             : (lang === "en" ? "Unable to determine accurate GPS position" : "تعذر تحديد موقعك بدقة")
         });
-      },
-      { enableHighAccuracy: true, timeout: 7500, maximumAge: 0 }
-    );
+      }
+      const best = samples.reduce((a, b) => (b.acc > 0 && (a.acc <= 0 || b.acc < a.acc) ? b : a), samples[0]);
+      const spanMs = samples.length >= 2 ? Math.max(0, samples[samples.length - 1].ts - samples[0].ts) : 0;
+      const dist = Math.round(haversineMeters(best.lat, best.lng, MUC_LAT, MUC_LNG));
+      const telemetry = {
+        samples: samples.slice(0, 4),
+        spanMs,
+        firstFixMs: Math.round(firstFixMs),
+        geoNative,
+        webdriver: Boolean(navigator.webdriver),
+        timezone: tz
+      };
+
+      try {
+        const sid = (hubData && hubData.student && hubData.student.id) || getLockedSid();
+        if (sid && navigator.onLine) {
+          fetch(`${API}/api/attendance/geo-probe`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ studentId: sid, lat: best.lat, lng: best.lng, accuracy: best.acc })
+          }).catch(() => {});
+        }
+      } catch {}
+
+      resolve({
+        ok: true,
+        lat: best.lat,
+        lng: best.lng,
+        accuracy: Math.round(best.acc || 0),
+        distance: dist,
+        inside: dist <= MUC_RADIUS_M,
+        telemetry
+      });
+    };
+
+    const hardTimer = setTimeout(() => finish(null), 8500);
+    const onPos = (p) => {
+      if (done) return;
+      if (!firstFixMs) firstFixMs = Math.max(1, performance.now() - tStart);
+      samples.push({
+        lat: p.coords.latitude,
+        lng: p.coords.longitude,
+        acc: Number(p.coords.accuracy || 0),
+        alt: p.coords.altitude === null || p.coords.altitude === undefined ? null : Number(p.coords.altitude),
+        spd: p.coords.speed === null || p.coords.speed === undefined ? null : Number(p.coords.speed),
+        ts: Date.now()
+      });
+      if (samples.length === 1) {
+        settleTimer = setTimeout(() => finish(null), 1600);
+      } else if (samples.length >= 3 && (samples[samples.length - 1].ts - samples[0].ts) >= 750) {
+        finish(null);
+      }
+    };
+    const onErr = (err) => {
+      if (samples.length > 0) finish(null);
+      else finish(err);
+    };
+
+    try {
+      watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, timeout: 7500, maximumAge: 0 });
+    } catch {
+      navigator.geolocation.getCurrentPosition(onPos, onErr, { enableHighAccuracy: true, timeout: 7500, maximumAge: 0 });
+    }
   });
 }
 
@@ -1006,20 +1082,28 @@ if ("serviceWorker" in navigator) {
 }
 
 function startAttendanceFlow(course = null, prefill = {}) {
-  attStep = prefill.pin ? 3 : 1;
+  attStep = 1;
   attMode = "code";
   attPin = prefill.pin || "";
   attCourseId = course ? course.id : "";
   attSessionId = prefill.sessionId || (course && course.attendance && course.attendance.activeSession ? course.attendance.activeSession.sessionId : "");
-  attPulse = prefill.pulse || "";
-  attMethod = prefill.sessionId ? "QR_PULSE" : "PIN_PULSE";
+  attPulse = "";
+  attMethod = prefill.sessionId ? "QR_GEO" : "PIN_GEO";
   attError = "";
   attReceipt = null;
   attGeo = { loading: true, checked: false };
   navigate("attend");
   requestGeo().then((g) => {
     attGeo = { loading: false, checked: true, ...g };
-    if (route === "attend" && attStep === 1) render();
+    if (route === "attend" && attStep === 1) {
+      if (attPin.length === 6 && g.ok && g.inside) {
+        attStep = 2;
+        render();
+        confirmAttendanceSubmit();
+      } else {
+        render();
+      }
+    }
   });
 }
 
@@ -2314,12 +2398,14 @@ async function startQrCamera() {
         }
         attPin = parsed.pin;
         if (parsed.sessionId) attSessionId = parsed.sessionId;
-        if (parsed.pulse) attPulse = parsed.pulse;
-        attMethod = "QR_PULSE";
+        attPulse = "";
+        attMethod = "QR_GEO";
         await stopQrCamera();
-        attStep = 3;
+        attMode = "code";
+        attStep = 2;
         renderAttendance();
-        showToast(lang === "en" ? "Code scanned. Select the shape now." : "تم قراءة الرمز، اختر الشكل المعروض الآن");
+        showToast(lang === "en" ? "QR scanned. Verifying location..." : "تم قراءة الرمز — جاري تسجيل الحضور...");
+        confirmAttendanceSubmit();
       },
       () => {}
     );
@@ -2390,7 +2476,7 @@ async function confirmAttendanceSubmit() {
     await saveOfflinePinTicket(attPin, attSessionId, attCourseId);
     return;
   }
-  const btn = document.getElementById("att-confirm-btn");
+  const btn = document.getElementById("att-next-3") || document.getElementById("att-confirm-btn");
   if (btn) { btn.disabled = true; btn.textContent = t("verifying"); }
   try {
     const sid = hubData ? hubData.student.id : getLockedSid();
@@ -2401,19 +2487,20 @@ async function confirmAttendanceSubmit() {
         sessionId: attSessionId || undefined,
         studentId: sid,
         pin: attPin,
-        pulseId: attPulse,
+        pulseId: "",
         lat: attGeo.ok ? attGeo.lat : undefined,
         lng: attGeo.ok ? attGeo.lng : undefined,
         accuracy: attGeo.ok ? attGeo.accuracy : undefined,
+        geoTelemetry: attGeo.ok ? attGeo.telemetry : undefined,
         geoError: attGeo.ok ? undefined : attGeo.reason,
         deviceId: getDeviceId(),
         deviceName: (navigator.userAgent || "").slice(0, 80),
-        method: attMethod
+        method: attMethod || "PIN_GEO"
       })
     });
     const data = await res.json();
     if (!res.ok) {
-      attError = data.error || (lang === "en" ? "Check-in failed." : "تعذر تسجيل الحضور، تحقق من الرمز والشكل.");
+      attError = data.error || (lang === "en" ? "Check-in failed." : "تعذر تسجيل الحضور، تحقق من الرمز والموقع الجغرافي.");
       renderAttendance();
       return;
     }
@@ -2512,8 +2599,9 @@ function renderAttendance() {
               return `<button type="button" class="key-btn att-k" data-k="${k}">${k}</button>`;
             }).join("")}
           </div>
-          <button id="att-next-3" type="button" class="btn btn-primary btn-full" ${attPin.length !== 6 ? "disabled" : ""}>${!navigator.onLine ? (lang === "en" ? "Save Offline Attendance" : "حفظ الحضور أوفلاين (بدون شكل)") : t("nextShape")}</button>
-          <button id="att-offline-direct" type="button" class="btn btn-secondary btn-full" ${attPin.length !== 6 ? "disabled" : ""} style="margin-top:6px;font-size:12.5px;">${lang === "en" ? "📡 Offline Hall Code? Save without Shape" : "📡 محاضرة بدون نت (أوفلاين)؟ سجّل الكود بدون شكل"}</button>
+          ${attError ? `<div class="notice-box danger" style="margin:6px 0;">${esc(attError)}</div>` : ""}
+          <button id="att-next-3" type="button" class="btn btn-success btn-full" ${attPin.length !== 6 ? "disabled" : ""}>${!navigator.onLine ? (lang === "en" ? "Save Offline Attendance" : "حفظ الحضور أوفلاين") : t("nextShape")}</button>
+          <button id="att-offline-direct" type="button" class="btn btn-secondary btn-full" ${attPin.length !== 6 ? "disabled" : ""} style="margin-top:6px;font-size:12.5px;">${lang === "en" ? "Offline Hall (No Doctor Internet)? Save Ticket" : "القاعة بدون إنترنت (أوفلاين)؟ حفظ الكود للأوفلاين"}</button>
         </div>` : `
         <div class="card">
           <span class="t-label">${t("step2Qr")}</span>
@@ -2672,8 +2760,8 @@ function renderAttendance() {
           pushPinDigit("del");
         } else if (ev.key === "Enter" && attPin.length === 6) {
           ev.preventDefault();
-          attStep = 3;
-          renderAttendance();
+          if (!navigator.onLine) { saveOfflinePinTicket(attPin, attSessionId, attCourseId); return; }
+          confirmAttendanceSubmit();
         }
       };
       document.addEventListener("keydown", window.__mucAttKeyHandler);
@@ -2682,7 +2770,7 @@ function renderAttendance() {
       if (n3) n3.onclick = () => {
         if (attPin.length !== 6) return;
         if (!navigator.onLine) { saveOfflinePinTicket(attPin, attSessionId, attCourseId); return; }
-        attStep = 3; renderAttendance();
+        confirmAttendanceSubmit();
       };
       const offDirBtn = document.getElementById("att-offline-direct");
       if (offDirBtn) offDirBtn.onclick = () => {
